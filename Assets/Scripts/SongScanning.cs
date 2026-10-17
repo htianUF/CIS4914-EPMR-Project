@@ -33,7 +33,7 @@ public class SongScanning : MonoBehaviour
     private IEnumerator ScanAndContinue()
     {
         // AsyncOperation asyncLoad = SceneManager.LoadSceneAsync("Game", LoadSceneMode.Single);
-        AsyncOperation asyncLoad = SceneManager.LoadSceneAsync("Game", LoadSceneMode.Single);
+        AsyncOperation asyncLoad = SceneManager.LoadSceneAsync("SongSelector", LoadSceneMode.Single);
         asyncLoad.allowSceneActivation = false;
         Thread thread = new Thread(LoadSetlist);
         thread.IsBackground = true;
