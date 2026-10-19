@@ -5,30 +5,10 @@ using System.IO;
 using UnityEngine.UI;
 using UnityEngine;
 using TMPro;
+using UnityEngine.SceneManagement;
 
 public class ButtonSpawner : MonoBehaviour
 {
-    public struct BpmMarker
-    {
-        public int tick;
-        // BPM multiplied by 1000, as stored in the chart.
-        public int rate;
-    }
-
-    public struct TimeSignatureMarker
-    {
-        public int tick;
-        public int numerator;
-        public int denominator;
-    }
-
-    public struct ChartMetadata
-    {
-        public int resolution;
-        public BpmMarker[] bpmMarkers;
-        public TimeSignatureMarker[] timeSignatureMarkers;
-    }
-
     [SerializeField] private Button buttonPrefab;
     [SerializeField] private Transform buttonList;
     // Start is called once before the first execution of Update after the MonoBehaviour is created
@@ -51,6 +31,7 @@ public class ButtonSpawner : MonoBehaviour
     void LoadSong(SongScanning.SongInfo songInfo)
     {
         const string difficulty = "Easy";
+        GameManager.songNoteQueue.Clear();
 
         try
         {
@@ -62,6 +43,7 @@ public class ButtonSpawner : MonoBehaviour
                 $"time signature markers={metadata.timeSignatureMarkers.Length}", this);
             string[] noteLines = ReadSection(chartLines, $"{difficulty}Single");
             GameManager.songNoteQueue = BuildNoteQueueFromLines(noteLines, metadata);
+            SceneManager.LoadScene("Game", LoadSceneMode.Single);
         }
         catch (Exception exception)
         {
@@ -147,7 +129,9 @@ public class ButtonSpawner : MonoBehaviour
 
     private static Queue<Note.NoteData> BuildNoteQueueFromLines(string[] lines, ChartMetadata metadata)
     {
-        /*
+        // TODO: Pinch strength is not present in a .chart note event. We'll pull this from the database later
+        const int USER_MAX_PINCH_STRENGTH_LBS = 0;
+
         List<(int tick, int lane, int durationTicks)> chartNotes =
             new List<(int tick, int lane, int durationTicks)>();
 
@@ -171,9 +155,16 @@ public class ButtonSpawner : MonoBehaviour
                 throw new FormatException($"Invalid note: {line}");
             }
 
+            // We only care about the first 4 lanes for now since our device only has 4 FSR inputs
+            if (lane == 4 || lane == 5 || lane == 6 || lane == 7)
+            {
+                continue;
+            }
+
             chartNotes.Add((tick, lane, durationTicks));
         }
 
+        // I don't know for sure that all notes.chart files have the notes in increasing tick order so we sort it just to be safe
         chartNotes.Sort((a, b) =>
         {
             int timeOrder = a.tick.CompareTo(b.tick);
@@ -183,42 +174,19 @@ public class ButtonSpawner : MonoBehaviour
         Queue<Note.NoteData> result = new Queue<Note.NoteData>(chartNotes.Count);
         foreach (var chartNote in chartNotes)
         {
-            int endTick = checked(chartNote.tick + chartNote.durationTicks);
-            double startMs = TickToMilliseconds(chartNote.tick, metadata);
-            double endMs = TickToMilliseconds(endTick, metadata);
+            int endTick = chartNote.tick + chartNote.durationTicks;
+            double startMs = ChartTiming.TickToMilliseconds(chartNote.tick, metadata);
+            double endMs = ChartTiming.TickToMilliseconds(endTick, metadata);
             result.Enqueue(new Note.NoteData
             {
-                startTimeMs = checked((int)Math.Round(startMs)),
+                startTimeMs = (int)Math.Round(startMs),
                 lane = chartNote.lane,
-                durationMs = checked((int)Math.Round(endMs - startMs)),
-                // Pinch strength is not present in a .chart note event.
-                userMaxPinchStrengthLbs = 0
+                durationMs = (int)Math.Round(endMs - startMs),
+                userMaxPinchStrengthLbs = USER_MAX_PINCH_STRENGTH_LBS
             });
         }
 
         return result;
-        */
-        return new Queue<Note.NoteData>();
-    }
-
-    private static double TickToMilliseconds(int tick, ChartMetadata metadata)
-    {
-        double milliseconds = 0;
-        int previousTick = 0;
-        int rate = metadata.bpmMarkers[0].rate;
-        foreach (BpmMarker marker in metadata.bpmMarkers)
-        {
-            if (marker.tick > tick)
-            {
-                break;
-            }
-
-            milliseconds += (marker.tick - previousTick) * 60000000.0 / (rate * (double)metadata.resolution);
-            previousTick = marker.tick;
-            rate = marker.rate;
-        }
-
-        return milliseconds + (tick - previousTick) * 60000000.0 / (rate * (double)metadata.resolution);
     }
 
     private static string[] ReadSection(string[] chartLines, string name)
