@@ -30,7 +30,6 @@ public class ButtonSpawner : MonoBehaviour
 
     void LoadSong(SongScanning.SongInfo songInfo)
     {
-        const string difficulty = "Easy";
         GameManager.songNoteQueue.Clear();
 
         try
@@ -41,7 +40,7 @@ public class ButtonSpawner : MonoBehaviour
                 $"resolution={metadata.resolution}, " +
                 $"BPM markers={metadata.bpmMarkers.Length}, " +
                 $"time signature markers={metadata.timeSignatureMarkers.Length}", this);
-            string[] noteLines = ReadSection(chartLines, $"{difficulty}Single");
+            string[] noteLines = ReadSection(chartLines, $"{DataManager.difficulty}Single");
             GameManager.songNoteQueue = BuildNoteQueueFromLines(noteLines, metadata);
             SceneManager.LoadScene("Game", LoadSceneMode.Single);
         }
@@ -129,9 +128,6 @@ public class ButtonSpawner : MonoBehaviour
 
     private static Queue<Note.NoteData> BuildNoteQueueFromLines(string[] lines, ChartMetadata metadata)
     {
-        // TODO: Pinch strength is not present in a .chart note event. We'll pull this from the database later
-        const int USER_MAX_PINCH_STRENGTH_LBS = 0;
-
         List<(int tick, int lane, int durationTicks)> chartNotes =
             new List<(int tick, int lane, int durationTicks)>();
 
@@ -182,7 +178,6 @@ public class ButtonSpawner : MonoBehaviour
                 startTimeMs = (int)Math.Round(startMs),
                 lane = chartNote.lane,
                 durationMs = (int)Math.Round(endMs - startMs),
-                userMaxPinchStrengthLbs = USER_MAX_PINCH_STRENGTH_LBS
             });
         }
 

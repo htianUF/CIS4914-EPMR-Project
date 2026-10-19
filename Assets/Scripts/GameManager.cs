@@ -7,8 +7,6 @@ using System.Collections.Generic;
 public class GameManager : MonoBehaviour
 {
     public TextMeshProUGUI resultText;
-    public float gameDuration = 30f;
-
     private NoteSpawner noteSpawner;
     public static Queue<Note.NoteData> songNoteQueue = new Queue<Note.NoteData>();
     private GameObject homeMenu;
@@ -17,6 +15,7 @@ public class GameManager : MonoBehaviour
     private int perfectCount;
     private int goodCount;
     private int missCount;
+    private double endChartTimeSeconds;
 
     void Start()
     {
@@ -27,7 +26,18 @@ public class GameManager : MonoBehaviour
 
     void Update()
     {
-        if (!isPlaying || Keyboard.current == null)
+        if (!isPlaying)
+        {
+            return;
+        }
+
+        if (noteSpawner.ChartTimeSeconds >= endChartTimeSeconds)
+        {
+            ReturnToHome();
+            return;
+        }
+
+        if (Keyboard.current == null)
         {
             return;
         }
@@ -170,6 +180,20 @@ public class GameManager : MonoBehaviour
 
     void StartGame()
     {
+        if (noteSpawner == null || songNoteQueue == null || songNoteQueue.Count == 0 ||
+            !noteSpawner.StartSpawning(songNoteQueue))
+        {
+            Debug.LogWarning("Cannot start game without a loaded chart and valid note spawner.", this);
+            return;
+        }
+
+        Note.NoteData lastNote = default;
+        foreach (Note.NoteData note in songNoteQueue)
+        {
+            lastNote = note;
+        }
+        endChartTimeSeconds = NotePlaybackTiming.EndTimeSeconds(lastNote.startTimeMs);
+
         perfectCount = 0;
         goodCount = 0;
         missCount = 0;
@@ -177,9 +201,6 @@ public class GameManager : MonoBehaviour
         isPlaying = true;
         resultText.gameObject.SetActive(false);
         homeMenu.SetActive(false);
-        noteSpawner.StartSpawning();
-        CancelInvoke(nameof(ReturnToHome));
-        Invoke(nameof(ReturnToHome), gameDuration);
     }
 
     void ReturnToHome()
