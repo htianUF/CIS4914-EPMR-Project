@@ -2,6 +2,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using TMPro;
 using UnityEngine.UI;
+using System.Collections.Generic;
 
 public class GameManager : MonoBehaviour
 {
@@ -9,6 +10,7 @@ public class GameManager : MonoBehaviour
     public float gameDuration = 30f;
 
     private NoteSpawner noteSpawner;
+    public static Queue<Note.NoteData> songNoteQueue = new Queue<Note.NoteData>();
     private GameObject homeMenu;
     private TextMeshProUGUI scoreText;
     private bool isPlaying;

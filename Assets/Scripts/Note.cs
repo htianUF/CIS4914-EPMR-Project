@@ -1,8 +1,17 @@
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 public class Note : MonoBehaviour
 {
+    // Chart times are relative to the start of the song.
+    [System.Serializable]
+    public struct NoteData
+    {
+        public int startTimeMs;
+        public int lane;
+        public int durationMs;
+        public int userMaxPinchStrengthLbs;
+    }
+
     public float speed = 3f;
     private Transform hitZone;
     private int lane;
@@ -16,7 +25,6 @@ public class Note : MonoBehaviour
     void Update()
     {
         transform.Translate(Vector2.down * speed * Time.deltaTime);
-        
     }
 
     public float GetDistanceToTarget()
