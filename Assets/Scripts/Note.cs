@@ -2,6 +2,8 @@ using UnityEngine;
 
 public class Note : MonoBehaviour
 {
+    private const float CleanupDistancePastHitZone = 3f;
+
     // Chart times are relative to the start of the song.
     [System.Serializable]
     public struct NoteData
@@ -17,6 +19,7 @@ public class Note : MonoBehaviour
     private int hitTimeMs;
     private double chartZeroDspTime;
     private double travelSeconds;
+    private float laneLength;
     private bool initialized;
 
     public void Initialize(NoteData data, Transform targetZone, Vector3 startPosition,
@@ -28,25 +31,36 @@ public class Note : MonoBehaviour
         hitTimeMs = data.startTimeMs;
         chartZeroDspTime = scheduledChartZeroDspTime;
         travelSeconds = travelTime;
+        laneLength = Vector3.Distance(startPosition, targetZone.position);
         initialized = true;
         RefreshPosition();
     }
 
     void Update()
     {
-        RefreshPosition();
-    }
-
-    private void RefreshPosition()
-    {
         if (!initialized)
         {
             return;
         }
 
+        double progress = RefreshPosition();
+        if ((progress - 1.0) * laneLength >= CleanupDistancePastHitZone)
+        {
+            Destroy(gameObject);
+        }
+    }
+
+    private double RefreshPosition()
+    {
+        if (!initialized)
+        {
+            return 0;
+        }
+
         double chartTimeSeconds = AudioSettings.dspTime - chartZeroDspTime;
-        float progress = (float)NotePlaybackTiming.Progress(hitTimeMs, chartTimeSeconds, travelSeconds);
-        transform.position = Vector3.LerpUnclamped(spawnPosition, hitZone.position, progress);
+        double progress = NotePlaybackTiming.Progress(hitTimeMs, chartTimeSeconds, travelSeconds);
+        transform.position = Vector3.LerpUnclamped(spawnPosition, hitZone.position, (float)progress);
+        return progress;
     }
 
     public float GetDistanceToTarget()
