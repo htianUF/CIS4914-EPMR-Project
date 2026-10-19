@@ -2,13 +2,17 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using TMPro;
 using UnityEngine.UI;
+using System.Collections.Generic;
 
 public class GameManager : MonoBehaviour
 {
-    public TextMeshProUGUI resultText;
-    public float gameDuration = 30f;
+    private const double AudioSchedulingLeadSeconds = 0.25;
 
+    public TextMeshProUGUI resultText;
     private NoteSpawner noteSpawner;
+    private AudioSource songAudioSource;
+    public static Queue<Note.NoteData> songNoteQueue = new Queue<Note.NoteData>();
+    public static AudioClip songPlayback;
     private GameObject homeMenu;
     private TextMeshProUGUI scoreText;
     private bool isPlaying;
@@ -20,12 +24,31 @@ public class GameManager : MonoBehaviour
     {
         resultText.gameObject.SetActive(false);
         noteSpawner = FindAnyObjectByType<NoteSpawner>();
+        songAudioSource = GetComponent<AudioSource>();
+        if (songAudioSource == null)
+        {
+            songAudioSource = gameObject.AddComponent<AudioSource>();
+        }
+        songAudioSource.playOnAwake = false;
+        songAudioSource.loop = false;
+        songAudioSource.spatialBlend = 0f;
         CreateHomeMenu();
     }
 
     void Update()
     {
-        if (!isPlaying || Keyboard.current == null)
+        if (!isPlaying)
+        {
+            return;
+        }
+
+        if (noteSpawner.ChartTimeSeconds >= songPlayback.length)
+        {
+            ReturnToHome();
+            return;
+        }
+
+        if (Keyboard.current == null)
         {
             return;
         }
@@ -168,6 +191,20 @@ public class GameManager : MonoBehaviour
 
     void StartGame()
     {
+        double scheduledChartZeroDspTime;
+        if (noteSpawner == null || songNoteQueue == null || songNoteQueue.Count == 0 ||
+            songPlayback == null || songPlayback.length <= 0f ||
+            !noteSpawner.StartSpawning(songNoteQueue, AudioSchedulingLeadSeconds,
+                out scheduledChartZeroDspTime))
+        {
+            Debug.LogWarning("Cannot start game without a loaded chart, audio clip, and valid note spawner.", this);
+            return;
+        }
+
+        songAudioSource.Stop();
+        songAudioSource.clip = songPlayback;
+        songAudioSource.PlayScheduled(scheduledChartZeroDspTime);
+
         perfectCount = 0;
         goodCount = 0;
         missCount = 0;
@@ -175,14 +212,12 @@ public class GameManager : MonoBehaviour
         isPlaying = true;
         resultText.gameObject.SetActive(false);
         homeMenu.SetActive(false);
-        noteSpawner.StartSpawning();
-        CancelInvoke(nameof(ReturnToHome));
-        Invoke(nameof(ReturnToHome), gameDuration);
     }
 
     void ReturnToHome()
     {
         isPlaying = false;
+        songAudioSource.Stop();
         noteSpawner.StopSpawning();
         resultText.gameObject.SetActive(false);
         homeMenu.SetActive(true);

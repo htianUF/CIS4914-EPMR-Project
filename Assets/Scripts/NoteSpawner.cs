@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 public class NoteSpawner : MonoBehaviour
@@ -5,37 +6,91 @@ public class NoteSpawner : MonoBehaviour
     public GameObject notePrefab;
     public Transform[] spawnPoints;
     public Transform[] hitZones;
-    public float spawnInterval = 2f;
+    private Queue<Note.NoteData> pendingNotes;
+    private readonly List<Note> spawnedNotes = new List<Note>();
+    private double chartZeroDspTime;
+    private double travelSeconds;
 
-    public void StartSpawning()
+    public double ChartTimeSeconds => AudioSettings.dspTime - chartZeroDspTime;
+
+    public bool StartSpawning(Queue<Note.NoteData> songNotes, double schedulingLeadSeconds,
+        out double scheduledChartZeroDspTime)
     {
-        if (!IsInvoking(nameof(SpawnNote)))
+        scheduledChartZeroDspTime = 0;
+        if (songNotes == null || songNotes.Count == 0 || DataManager.difficultySpeed <= 0f)
         {
-            InvokeRepeating(nameof(SpawnNote), 1f, spawnInterval);
+            Debug.LogWarning("Cannot start note spawning: songNotes or speed is invalid.", this);
+            return false;
         }
+
+        foreach (Note.NoteData data in songNotes)
+        {
+            if (data.lane < 0 || data.lane >= spawnPoints.Length)
+            {
+                Debug.LogWarning($"Cannot start note spawning: lane {data.lane} is out of range.", this);
+                return false;
+            }
+        }
+
+        travelSeconds = Vector3.Distance(spawnPoints[0].position, hitZones[0].position) /
+            DataManager.difficultySpeed;
+        if (travelSeconds <= 0)
+        {
+            Debug.LogWarning("Cannot start note spawning: lane length must be positive.", this);
+            return false;
+        }
+
+        StopSpawning();
+        pendingNotes = new Queue<Note.NoteData>(songNotes);
+
+        // Pre-roll that lets a note travel the lane before chart time zero, so
+        // a note timestamped 0 ms reaches its hit zone at the correct time.
+        chartZeroDspTime = NotePlaybackTiming.ScheduledChartZeroDspTime(
+            AudioSettings.dspTime, travelSeconds, schedulingLeadSeconds);
+        scheduledChartZeroDspTime = chartZeroDspTime;
+
+        SpawnDueNotes();
+        return true;
     }
 
     public void StopSpawning()
     {
-        CancelInvoke(nameof(SpawnNote));
+        pendingNotes = null;
 
-        foreach (Note note in FindObjectsByType<Note>())
+        foreach (Note note in spawnedNotes)
         {
-            Destroy(note.gameObject);
+            if (note != null)
+            {
+                Destroy(note.gameObject);
+            }
         }
+
+        spawnedNotes.Clear();
     }
 
-    void SpawnNote()
+    void Update()
     {
-        int randomLane = Random.Range(0, spawnPoints.Length);
+        SpawnDueNotes();
+    }
 
-        GameObject newNote = Instantiate(
-            notePrefab, 
-            spawnPoints[randomLane].position, 
-            Quaternion.identity
-        );
+    private void SpawnDueNotes()
+    {
+        if (pendingNotes == null)
+        {
+            return;
+        }
 
-        Note note = newNote.GetComponent<Note>();
-        note.SetLane(randomLane, hitZones[randomLane]);
+        double chartTime = ChartTimeSeconds;
+        while (pendingNotes.Count > 0 &&
+            NotePlaybackTiming.SpawnTimeSeconds(pendingNotes.Peek().startTimeMs, travelSeconds) <= chartTime)
+        {
+            Note.NoteData data = pendingNotes.Dequeue();
+            int lane = data.lane;
+            GameObject newNote = Instantiate(notePrefab, spawnPoints[lane].position, Quaternion.identity);
+            Note note = newNote.GetComponent<Note>();
+            note.Initialize(data, hitZones[lane], spawnPoints[lane].position,
+                chartZeroDspTime, travelSeconds);
+            spawnedNotes.Add(note);
+        }
     }
 }

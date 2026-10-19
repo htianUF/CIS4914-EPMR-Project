@@ -1,26 +1,57 @@
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 public class Note : MonoBehaviour
 {
-    public float speed = 3f;
+    // Chart times are relative to the start of the song.
+    [System.Serializable]
+    public struct NoteData
+    {
+        public int startTimeMs;
+        public int lane;
+        public int durationMs;
+    }
+
     private Transform hitZone;
     private int lane;
+    private Vector3 spawnPosition;
+    private int hitTimeMs;
+    private double chartZeroDspTime;
+    private double travelSeconds;
+    private bool initialized;
 
-    public void SetLane(int laneNumber, Transform targetZone)
+    public void Initialize(NoteData data, Transform targetZone, Vector3 startPosition,
+        double scheduledChartZeroDspTime, double travelTime)
     {
-        lane = laneNumber;
+        lane = data.lane;
         hitZone = targetZone;
+        spawnPosition = startPosition;
+        hitTimeMs = data.startTimeMs;
+        chartZeroDspTime = scheduledChartZeroDspTime;
+        travelSeconds = travelTime;
+        initialized = true;
+        RefreshPosition();
     }
 
     void Update()
     {
-        transform.Translate(Vector2.down * speed * Time.deltaTime);
-        
+        RefreshPosition();
+    }
+
+    private void RefreshPosition()
+    {
+        if (!initialized)
+        {
+            return;
+        }
+
+        double chartTimeSeconds = AudioSettings.dspTime - chartZeroDspTime;
+        float progress = (float)NotePlaybackTiming.Progress(hitTimeMs, chartTimeSeconds, travelSeconds);
+        transform.position = Vector3.LerpUnclamped(spawnPosition, hitZone.position, progress);
     }
 
     public float GetDistanceToTarget()
     {
+        RefreshPosition();
         return Vector2.Distance(transform.position, hitZone.position);
     }
 
@@ -31,6 +62,7 @@ public class Note : MonoBehaviour
 
     public string CheckHit()
     {
+        RefreshPosition();
         float distance = Vector2.Distance(transform.position, hitZone.position);
 
         if (distance <= 0.3f)
