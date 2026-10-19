@@ -40,8 +40,14 @@ public class NotePlaybackTimingTests
     }
 
     [Test]
-    public void TimerEndsTenSecondsAfterLastHit()
+    public void ScheduledAudioStartIncludesPreRollAndPreparationLead()
     {
-        Assert.That(NotePlaybackTiming.EndTimeSeconds(113376), Is.EqualTo(123.376).Within(0.000001));
+        double chartZeroDspTime = NotePlaybackTiming.ScheduledChartZeroDspTime(100.0, 6.0, 0.25);
+        double firstNoteSpawnDspTime = chartZeroDspTime + NotePlaybackTiming.SpawnTimeSeconds(0, 6.0);
+
+        Assert.That(chartZeroDspTime, Is.EqualTo(106.25).Within(0.000001));
+        Assert.That(firstNoteSpawnDspTime, Is.EqualTo(100.25).Within(0.000001));
+        Assert.That(NotePlaybackTiming.Progress(0, firstNoteSpawnDspTime - chartZeroDspTime, 6.0),
+            Is.EqualTo(0).Within(0.000001));
     }
 }

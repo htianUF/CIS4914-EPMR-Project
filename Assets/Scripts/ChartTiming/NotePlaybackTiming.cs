@@ -1,5 +1,16 @@
 public static class NotePlaybackTiming
 {
+    /// <summary>Schedules chart time zero after note travel and an audio preparation lead.</summary>
+    /// <param name="currentDspTime">The current audio-system time in seconds.</param>
+    /// <param name="travelSeconds">The time in seconds for a note to cross the lane.</param>
+    /// <param name="schedulingLeadSeconds">Extra seconds before the first note spawns, giving audio time to prepare.</param>
+    /// <returns>The audio-system time in seconds when playback and chart time zero begin.</returns>
+    public static double ScheduledChartZeroDspTime(double currentDspTime, double travelSeconds,
+        double schedulingLeadSeconds)
+    {
+        return currentDspTime + travelSeconds + schedulingLeadSeconds;
+    }
+
     /// <summary>Gets when to spawn a note so it reaches the hit zone at its chart timestamp.</summary>
     /// <param name="hitTimeMs">The note's hit time in milliseconds after chart time zero.</param>
     /// <param name="travelSeconds">The time in seconds for a note to cross the lane.</param>
@@ -17,13 +28,5 @@ public static class NotePlaybackTiming
     public static double Progress(int hitTimeMs, double chartTimeSeconds, double travelSeconds)
     {
         return 1.0 + (chartTimeSeconds - hitTimeMs / 1000.0) / travelSeconds;
-    }
-
-    /// <summary>Gets when gameplay ends, ten seconds after the final note's hit time.</summary>
-    /// <param name="lastHitTimeMs">The final note's hit time in milliseconds after chart time zero.</param>
-    /// <returns>The end time in seconds relative to chart time zero.</returns>
-    public static double EndTimeSeconds(int lastHitTimeMs)
-    {
-        return lastHitTimeMs / 1000.0 + 10.0;
     }
 }

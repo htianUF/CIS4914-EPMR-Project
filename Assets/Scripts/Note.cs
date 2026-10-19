@@ -15,18 +15,18 @@ public class Note : MonoBehaviour
     private int lane;
     private Vector3 spawnPosition;
     private int hitTimeMs;
-    private double chartZeroTime;
+    private double chartZeroDspTime;
     private double travelSeconds;
     private bool initialized;
 
     public void Initialize(NoteData data, Transform targetZone, Vector3 startPosition,
-        double chartZero, double travelTime)
+        double scheduledChartZeroDspTime, double travelTime)
     {
         lane = data.lane;
         hitZone = targetZone;
         spawnPosition = startPosition;
         hitTimeMs = data.startTimeMs;
-        chartZeroTime = chartZero;
+        chartZeroDspTime = scheduledChartZeroDspTime;
         travelSeconds = travelTime;
         initialized = true;
         RefreshPosition();
@@ -44,8 +44,8 @@ public class Note : MonoBehaviour
             return;
         }
 
-        double chartTime = Time.timeAsDouble - chartZeroTime;
-        float progress = (float)NotePlaybackTiming.Progress(hitTimeMs, chartTime, travelSeconds);
+        double chartTimeSeconds = AudioSettings.dspTime - chartZeroDspTime;
+        float progress = (float)NotePlaybackTiming.Progress(hitTimeMs, chartTimeSeconds, travelSeconds);
         transform.position = Vector3.LerpUnclamped(spawnPosition, hitZone.position, progress);
     }
 

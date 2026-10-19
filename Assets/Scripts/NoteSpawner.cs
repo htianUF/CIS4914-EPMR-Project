@@ -8,13 +8,15 @@ public class NoteSpawner : MonoBehaviour
     public Transform[] hitZones;
     private Queue<Note.NoteData> pendingNotes;
     private readonly List<Note> spawnedNotes = new List<Note>();
-    private double chartZeroTime;
+    private double chartZeroDspTime;
     private double travelSeconds;
 
-    public double ChartTimeSeconds => Time.timeAsDouble - chartZeroTime;
+    public double ChartTimeSeconds => AudioSettings.dspTime - chartZeroDspTime;
 
-    public bool StartSpawning(Queue<Note.NoteData> songNotes)
+    public bool StartSpawning(Queue<Note.NoteData> songNotes, double schedulingLeadSeconds,
+        out double scheduledChartZeroDspTime)
     {
+        scheduledChartZeroDspTime = 0;
         if (songNotes == null || songNotes.Count == 0 || DataManager.difficultySpeed <= 0f)
         {
             Debug.LogWarning("Cannot start note spawning: songNotes or speed is invalid.", this);
@@ -40,10 +42,12 @@ public class NoteSpawner : MonoBehaviour
 
         StopSpawning();
         pendingNotes = new Queue<Note.NoteData>(songNotes);
-        
-        // Pre-roll to let the first note a travel the distance of the lane before chart time zero, so
+
+        // Pre-roll that lets a note travel the lane before chart time zero, so
         // a note timestamped 0 ms reaches its hit zone at the correct time.
-        chartZeroTime = Time.timeAsDouble + travelSeconds;
+        chartZeroDspTime = NotePlaybackTiming.ScheduledChartZeroDspTime(
+            AudioSettings.dspTime, travelSeconds, schedulingLeadSeconds);
+        scheduledChartZeroDspTime = chartZeroDspTime;
 
         SpawnDueNotes();
         return true;
@@ -85,7 +89,7 @@ public class NoteSpawner : MonoBehaviour
             GameObject newNote = Instantiate(notePrefab, spawnPoints[lane].position, Quaternion.identity);
             Note note = newNote.GetComponent<Note>();
             note.Initialize(data, hitZones[lane], spawnPoints[lane].position,
-                chartZeroTime, travelSeconds);
+                chartZeroDspTime, travelSeconds);
             spawnedNotes.Add(note);
         }
     }

@@ -6,21 +6,32 @@ using System.Collections.Generic;
 
 public class GameManager : MonoBehaviour
 {
+    private const double AudioSchedulingLeadSeconds = 0.25;
+
     public TextMeshProUGUI resultText;
     private NoteSpawner noteSpawner;
+    private AudioSource songAudioSource;
     public static Queue<Note.NoteData> songNoteQueue = new Queue<Note.NoteData>();
+    public static AudioClip songPlayback;
     private GameObject homeMenu;
     private TextMeshProUGUI scoreText;
     private bool isPlaying;
     private int perfectCount;
     private int goodCount;
     private int missCount;
-    private double endChartTimeSeconds;
 
     void Start()
     {
         resultText.gameObject.SetActive(false);
         noteSpawner = FindAnyObjectByType<NoteSpawner>();
+        songAudioSource = GetComponent<AudioSource>();
+        if (songAudioSource == null)
+        {
+            songAudioSource = gameObject.AddComponent<AudioSource>();
+        }
+        songAudioSource.playOnAwake = false;
+        songAudioSource.loop = false;
+        songAudioSource.spatialBlend = 0f;
         CreateHomeMenu();
     }
 
@@ -31,7 +42,7 @@ public class GameManager : MonoBehaviour
             return;
         }
 
-        if (noteSpawner.ChartTimeSeconds >= endChartTimeSeconds)
+        if (noteSpawner.ChartTimeSeconds >= songPlayback.length)
         {
             ReturnToHome();
             return;
@@ -180,19 +191,19 @@ public class GameManager : MonoBehaviour
 
     void StartGame()
     {
+        double scheduledChartZeroDspTime;
         if (noteSpawner == null || songNoteQueue == null || songNoteQueue.Count == 0 ||
-            !noteSpawner.StartSpawning(songNoteQueue))
+            songPlayback == null || songPlayback.length <= 0f ||
+            !noteSpawner.StartSpawning(songNoteQueue, AudioSchedulingLeadSeconds,
+                out scheduledChartZeroDspTime))
         {
-            Debug.LogWarning("Cannot start game without a loaded chart and valid note spawner.", this);
+            Debug.LogWarning("Cannot start game without a loaded chart, audio clip, and valid note spawner.", this);
             return;
         }
 
-        Note.NoteData lastNote = default;
-        foreach (Note.NoteData note in songNoteQueue)
-        {
-            lastNote = note;
-        }
-        endChartTimeSeconds = NotePlaybackTiming.EndTimeSeconds(lastNote.startTimeMs);
+        songAudioSource.Stop();
+        songAudioSource.clip = songPlayback;
+        songAudioSource.PlayScheduled(scheduledChartZeroDspTime);
 
         perfectCount = 0;
         goodCount = 0;
@@ -206,6 +217,7 @@ public class GameManager : MonoBehaviour
     void ReturnToHome()
     {
         isPlaying = false;
+        songAudioSource.Stop();
         noteSpawner.StopSpawning();
         resultText.gameObject.SetActive(false);
         homeMenu.SetActive(true);

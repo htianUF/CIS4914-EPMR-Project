@@ -20,6 +20,7 @@ public class SongScanning : MonoBehaviour
     public class SongInfo
     {
         public FileInfo fileInfo;
+        public FileInfo playbackFileInfo;
         public string artist, name, displayArtist, displayName;
     }
 
@@ -89,7 +90,8 @@ public class SongScanning : MonoBehaviour
 
                 SongInfo info = new SongInfo
                 {
-                    fileInfo = chart
+                    fileInfo = chart,
+                    playbackFileInfo = new FileInfo(Path.Combine(songDir.FullName, "song.ogg"))
                 };
                 ReadSongMetadata(songDir, info);
                 found.Add(info);

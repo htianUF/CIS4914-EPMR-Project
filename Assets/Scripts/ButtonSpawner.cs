@@ -1,9 +1,11 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using UnityEngine.UI;
 using UnityEngine;
+using UnityEngine.Networking;
 using TMPro;
 using UnityEngine.SceneManagement;
 
@@ -11,6 +13,7 @@ public class ButtonSpawner : MonoBehaviour
 {
     [SerializeField] private Button buttonPrefab;
     [SerializeField] private Transform buttonList;
+    private bool isLoadingSong;
     // Start is called once before the first execution of Update after the MonoBehaviour is created
     void Start()
     {
@@ -24,13 +27,20 @@ public class ButtonSpawner : MonoBehaviour
         {
             Button button = Instantiate(buttonPrefab, buttonList);
             button.GetComponentInChildren<TMP_Text>().text = song.displayName;
-            button.onClick.AddListener(() => LoadSong(song));
+            button.onClick.AddListener(() => StartCoroutine(LoadSong(song)));
         }
     }
 
-    void LoadSong(SongScanning.SongInfo songInfo)
+    private IEnumerator LoadSong(SongScanning.SongInfo songInfo)
     {
-        GameManager.songNoteQueue.Clear();
+        if (isLoadingSong)
+        {
+            yield break;
+        }
+
+        isLoadingSong = true;
+        Queue<Note.NoteData> notes = null;
+        Exception chartError = null;
 
         try
         {
@@ -41,12 +51,77 @@ public class ButtonSpawner : MonoBehaviour
                 $"BPM markers={metadata.bpmMarkers.Length}, " +
                 $"time signature markers={metadata.timeSignatureMarkers.Length}", this);
             string[] noteLines = ReadSection(chartLines, $"{DataManager.difficulty}Single");
-            GameManager.songNoteQueue = BuildNoteQueueFromLines(noteLines, metadata);
-            SceneManager.LoadScene("Game", LoadSceneMode.Single);
+            notes = BuildNoteQueueFromLines(noteLines, metadata);
         }
         catch (Exception exception)
         {
-            Debug.LogError($"Could not load chart for {songInfo.displayName}: {exception}", this);
+            chartError = exception;
+        }
+
+        if (chartError != null)
+        {
+            Debug.LogError($"Could not load chart for {songInfo.displayName}: {chartError}", this);
+            isLoadingSong = false;
+            yield break;
+        }
+
+        AudioClip loadedClip = null;
+        yield return LoadAudio(songInfo.playbackFileInfo, clip => loadedClip = clip);
+        if (loadedClip == null)
+        {
+            isLoadingSong = false;
+            yield break;
+        }
+
+        AudioClip previousClip = GameManager.songPlayback;
+        GameManager.songNoteQueue = notes;
+        GameManager.songPlayback = loadedClip;
+        if (previousClip != null && previousClip != loadedClip)
+        {
+            Destroy(previousClip);
+        }
+
+        SceneManager.LoadScene("Game", LoadSceneMode.Single);
+    }
+
+    private IEnumerator LoadAudio(FileInfo playbackFileInfo, Action<AudioClip> onLoaded)
+    {
+        if (playbackFileInfo == null || !playbackFileInfo.Exists)
+        {
+            Debug.LogError($"Song audio file is missing: {playbackFileInfo?.FullName ?? "song.ogg"}", this);
+            yield break;
+        }
+
+        string fileUri = new Uri(playbackFileInfo.FullName).AbsoluteUri;
+        using (UnityWebRequest request = UnityWebRequestMultimedia.GetAudioClip(fileUri, AudioType.OGGVORBIS))
+        {
+            ((DownloadHandlerAudioClip)request.downloadHandler).compressed = true;
+            yield return request.SendWebRequest();
+
+            if (request.result != UnityWebRequest.Result.Success)
+            {
+                Debug.LogError($"Could not load song audio {playbackFileInfo.FullName}: {request.error}", this);
+                yield break;
+            }
+
+            AudioClip clip = null;
+            string decodeError = null;
+            try
+            {
+                clip = DownloadHandlerAudioClip.GetContent(request);
+            }
+            catch (Exception exception)
+            {
+                decodeError = exception.Message;
+            }
+
+            if (clip == null || clip.length <= 0f)
+            {
+                Debug.LogError($"Could not decode song audio {playbackFileInfo.FullName}: {decodeError}", this);
+                yield break;
+            }
+
+            onLoaded(clip);
         }
     }
 
