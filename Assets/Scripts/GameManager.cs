@@ -2,7 +2,13 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using TMPro;
 using UnityEngine.UI;
+using System.IO.Ports;
 using System.Collections.Generic;
+using System;
+using System.Text;
+using System.Threading;
+using System.Linq;
+
 
 public class GameManager : MonoBehaviour
 {
@@ -19,7 +25,11 @@ public class GameManager : MonoBehaviour
     private int perfectCount;
     private int goodCount;
     private int missCount;
-
+    private SerialPort serialPort;
+    private readonly string PORT = "/dev/cu.usbmodem101";
+    private readonly bool[] pressedLanes = {false, false, false, false}; // boolean array size 4
+    private Thread serialThread;
+    private volatile bool running;
     void Start()
     {
         resultText.gameObject.SetActive(false);
@@ -33,6 +43,33 @@ public class GameManager : MonoBehaviour
         songAudioSource.loop = false;
         songAudioSource.spatialBlend = 0f;
         CreateHomeMenu();
+        // set up the serialPort
+        // start a coroutine running SerialMonitor()
+        serialPort = new SerialPort(PORT, 9600) { ReadTimeout = 500 };
+        serialPort.Open();
+        running = true;
+        serialThread = new Thread(SerialMonitor);
+        serialThread.IsBackground = true;
+        serialThread.Start();
+    }
+
+    private void SerialMonitor()
+    {
+        while (running)
+        {
+            try
+            {
+                string[] parts = serialPort.ReadLine().Split(",");
+                if (parts.Length != 4)
+                {
+                    continue;
+                }
+                for (int i = 0; i < 4; i++)
+                {
+                    pressedLanes[i] = int.Parse(parts[i]) > 0;
+                }
+            } catch (TimeoutException) {}
+        }
     }
 
     void Update()
@@ -52,27 +89,34 @@ public class GameManager : MonoBehaviour
         {
             return;
         }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i <  pressedLanes.Length; i++)
+        {
+            sb.Append($"{pressedLanes[i]}");
+            if (i < pressedLanes.Length-1)
+            {
+                sb.Append(", ");
+            }
+        }
+        string result = sb.ToString();
+        UnityEngine.Debug.Log("Pressed lanes: " + result);
 
         // change when implementing the sensors
-        if (Keyboard.current.aKey.wasPressedThisFrame)
+        if (Keyboard.current.aKey.wasPressedThisFrame || pressedLanes[0])
         {
             CheckLane(0);
         }
-        if (Keyboard.current.sKey.wasPressedThisFrame)
+        if (Keyboard.current.sKey.wasPressedThisFrame || pressedLanes[1])
         {
             CheckLane(1);
         }
-        if (Keyboard.current.dKey.wasPressedThisFrame)
+        if (Keyboard.current.dKey.wasPressedThisFrame || pressedLanes[2])
         {
             CheckLane(2);
         }
-        if (Keyboard.current.fKey.wasPressedThisFrame)
+        if (Keyboard.current.fKey.wasPressedThisFrame || pressedLanes[3])
         {
             CheckLane(3);
-        }
-        if (Keyboard.current.gKey.wasPressedThisFrame)
-        {
-            CheckLane(4);
         }
     }
 
@@ -221,5 +265,12 @@ public class GameManager : MonoBehaviour
         noteSpawner.StopSpawning();
         resultText.gameObject.SetActive(false);
         homeMenu.SetActive(true);
+    }
+
+    void OnDestroy()
+    {
+        running = false;
+        serialThread?.Join(1000);
+        if (serialPort != null && serialPort.IsOpen) serialPort.Close();
     }
 }
