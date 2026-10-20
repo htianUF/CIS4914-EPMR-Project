@@ -17,10 +17,17 @@ public class Note : MonoBehaviour
     private int lane;
     private Vector3 spawnPosition;
     private int hitTimeMs;
+    private int durationMs;
     private double chartZeroDspTime;
     private double travelSeconds;
     private float laneLength;
     private bool initialized;
+    private bool headHit;
+    private LongNote longNote;
+    private double sustainLength;
+    private double remainingSustainSeconds;
+
+    public bool CanBeHit => initialized && !headHit;
 
     public void Initialize(NoteData data, Transform targetZone, Vector3 startPosition,
         double scheduledChartZeroDspTime, double travelTime)
@@ -29,9 +36,18 @@ public class Note : MonoBehaviour
         hitZone = targetZone;
         spawnPosition = startPosition;
         hitTimeMs = data.startTimeMs;
+        durationMs = data.durationMs;
         chartZeroDspTime = scheduledChartZeroDspTime;
         travelSeconds = travelTime;
         laneLength = Vector3.Distance(startPosition, targetZone.position);
+        sustainLength = NotePlaybackTiming.SustainLength(durationMs, laneLength, travelSeconds);
+        headHit = false;
+        TryGetComponent(out longNote);
+        if (longNote != null)
+        {
+            longNote.SetHeadVisible(true);
+            longNote.SetSustainDirection(startPosition - targetZone.position);
+        }
         initialized = true;
         RefreshPosition();
     }
@@ -44,7 +60,10 @@ public class Note : MonoBehaviour
         }
 
         double progress = RefreshPosition();
-        if ((progress - 1.0) * laneLength >= CleanupDistancePastHitZone)
+        // A missed sustain stays alive until its tail has cleared the lane.
+        double tailDistancePastHitZone = (progress - 1.0) * laneLength - sustainLength;
+        if ((headHit && remainingSustainSeconds <= 0) ||
+            tailDistancePastHitZone >= CleanupDistancePastHitZone)
         {
             Destroy(gameObject);
         }
@@ -59,7 +78,20 @@ public class Note : MonoBehaviour
 
         double chartTimeSeconds = AudioSettings.dspTime - chartZeroDspTime;
         double progress = NotePlaybackTiming.Progress(hitTimeMs, chartTimeSeconds, travelSeconds);
-        transform.position = Vector3.LerpUnclamped(spawnPosition, hitZone.position, (float)progress);
+        remainingSustainSeconds = NotePlaybackTiming.RemainingSustainSeconds(
+            hitTimeMs, durationMs, chartTimeSeconds);
+
+        // After a successful hit, clip the sustain at the hit zone. An early hit
+        // still travels to the zone before the body starts shrinking.
+        double visibleProgress = headHit ? System.Math.Min(progress, 1.0) : progress;
+        transform.position = Vector3.LerpUnclamped(spawnPosition, hitZone.position, (float)visibleProgress);
+        if (longNote != null)
+        {
+            double visibleLength = headHit
+                ? remainingSustainSeconds * laneLength / travelSeconds
+                : sustainLength;
+            longNote.SetSustainHeight((float)visibleLength);
+        }
         return progress;
     }
 
@@ -76,22 +108,41 @@ public class Note : MonoBehaviour
 
     public string CheckHit()
     {
+        if (!CanBeHit)
+        {
+            return null;
+        }
+
         RefreshPosition();
         float distance = Vector2.Distance(transform.position, hitZone.position);
 
-        if (distance <= 0.3f)
+        if (distance <= 0.2f)
         {
-            Destroy(gameObject);
+            ConsumeHead();
             return "Perfect";
         }
         else if (distance <= 0.8f)
         {
-            Destroy(gameObject);
+            ConsumeHead();
             return "Good";
         }
         else
         {
             return "Miss";
+        }
+    }
+
+    private void ConsumeHead()
+    {
+        headHit = true;
+        if (durationMs > 0 && longNote != null)
+        {
+            longNote.SetHeadVisible(false);
+            RefreshPosition();
+        }
+        else
+        {
+            Destroy(gameObject);
         }
     }
 }

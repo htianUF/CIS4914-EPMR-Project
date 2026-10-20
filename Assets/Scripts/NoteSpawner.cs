@@ -4,6 +4,7 @@ using UnityEngine;
 public class NoteSpawner : MonoBehaviour
 {
     public GameObject notePrefab;
+    public GameObject longNotePrefab;
     public Transform[] spawnPoints;
     public Transform[] hitZones;
     private Queue<Note.NoteData> pendingNotes;
@@ -25,9 +26,23 @@ public class NoteSpawner : MonoBehaviour
 
         foreach (Note.NoteData data in songNotes)
         {
-            if (data.lane < 0 || data.lane >= spawnPoints.Length)
+            if (data.lane < 0 || data.lane >= spawnPoints.Length || data.lane >= hitZones.Length)
             {
                 Debug.LogWarning($"Cannot start note spawning: lane {data.lane} is out of range.", this);
+                return false;
+            }
+
+            GameObject prefab = data.durationMs > 0 ? longNotePrefab : notePrefab;
+            if (prefab == null || !prefab.activeSelf || !prefab.TryGetComponent<Note>(out _))
+            {
+                Debug.LogWarning("Cannot start note spawning: each note prefab must be active and have a Note component.", this);
+                return false;
+            }
+
+            if (data.durationMs > 0 &&
+                (!prefab.TryGetComponent<LongNote>(out var sustain) || !sustain.IsConfigured))
+            {
+                Debug.LogWarning("Cannot start note spawning: long-note prefab needs a configured LongNote component.", this);
                 return false;
             }
         }
@@ -86,7 +101,8 @@ public class NoteSpawner : MonoBehaviour
         {
             Note.NoteData data = pendingNotes.Dequeue();
             int lane = data.lane;
-            GameObject newNote = Instantiate(notePrefab, spawnPoints[lane].position, Quaternion.identity);
+            GameObject prefab = data.durationMs > 0 ? longNotePrefab : notePrefab;
+            GameObject newNote = Instantiate(prefab, spawnPoints[lane].position, Quaternion.identity);
             Note note = newNote.GetComponent<Note>();
             note.Initialize(data, hitZones[lane], spawnPoints[lane].position,
                 chartZeroDspTime, travelSeconds);

@@ -101,7 +101,12 @@ public class GameManager : MonoBehaviour
         string result = sb.ToString();
         UnityEngine.Debug.Log("Pressed lanes: " + result);
 
-        // change when implementing the sensors
+        CheckLanes();
+    }
+
+    void CheckLanes()
+    {
+        // compare the last two states of each lane
         if (Keyboard.current.aKey.wasPressedThisFrame || pressedLanes[0])
         {
             CheckLane(0);
@@ -119,7 +124,6 @@ public class GameManager : MonoBehaviour
             CheckLane(3);
         }
     }
-
     void CheckLane(int lane)
     {
         var notes = FindObjectsByType<Note>();
@@ -129,7 +133,7 @@ public class GameManager : MonoBehaviour
 
         for (int i = 0; i < notes.Length; i++)
         {
-            if (notes[i].GetLane() != lane)
+            if (!notes[i].CanBeHit || notes[i].GetLane() != lane)
             {
                 continue;
             }
@@ -149,7 +153,10 @@ public class GameManager : MonoBehaviour
         }
 
         string result = closestNote.CheckHit();
-        ShowResult(result);
+        if (result != null)
+        {
+            ShowResult(result);
+        }
     }
 
     void ShowResult(string result)

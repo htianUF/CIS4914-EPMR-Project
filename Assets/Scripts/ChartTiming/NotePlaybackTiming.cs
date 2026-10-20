@@ -29,4 +29,17 @@ public static class NotePlaybackTiming
     {
         return 1.0 + (chartTimeSeconds - hitTimeMs / 1000.0) / travelSeconds;
     }
+
+    /// <summary>Gets the world distance a note travels during its sustain.</summary>
+    public static double SustainLength(int durationMs, double laneLength, double travelSeconds)
+    {
+        return laneLength / travelSeconds * (durationMs / 1000.0);
+    }
+
+    /// <summary>Gets the remaining sustain after the head reaches the hit zone.</summary>
+    public static double RemainingSustainSeconds(int hitTimeMs, int durationMs, double chartTimeSeconds)
+    {
+        double elapsed = System.Math.Max(0, chartTimeSeconds - hitTimeMs / 1000.0);
+        return System.Math.Max(0, durationMs / 1000.0 - elapsed);
+    }
 }
