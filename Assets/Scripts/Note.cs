@@ -27,11 +27,14 @@ public class Note : MonoBehaviour
     private double sustainLength;
     private double remainingSustainSeconds;
 
+    public int Id { get; private set; }
+
     public bool CanBeHit => initialized && !headHit;
 
     public void Initialize(NoteData data, Transform targetZone, Vector3 startPosition,
-        double scheduledChartZeroDspTime, double travelTime)
+        double scheduledChartZeroDspTime, double travelTime, int noteId = 0)
     {
+        Id = noteId;
         lane = data.lane;
         hitZone = targetZone;
         spawnPosition = startPosition;
@@ -106,30 +109,10 @@ public class Note : MonoBehaviour
         return lane;
     }
 
-    public string CheckHit()
+    // Judgment belongs to GameplaySession and uses the physical sample timestamp.
+    public void RegisterHit()
     {
-        if (!CanBeHit)
-        {
-            return null;
-        }
-
-        RefreshPosition();
-        float distance = Vector2.Distance(transform.position, hitZone.position);
-
-        if (distance <= 0.2f)
-        {
-            ConsumeHead();
-            return "Perfect";
-        }
-        else if (distance <= 0.8f)
-        {
-            ConsumeHead();
-            return "Good";
-        }
-        else
-        {
-            return "Miss";
-        }
+        if (CanBeHit) ConsumeHead();
     }
 
     private void ConsumeHead()

@@ -12,6 +12,8 @@ public class NoteSpawner : MonoBehaviour
     private double chartZeroDspTime;
     private double travelSeconds;
 
+    public int SpawnedCount { get; private set; }
+
     public double ChartTimeSeconds => AudioSettings.dspTime - chartZeroDspTime;
 
     public bool StartSpawning(Queue<Note.NoteData> songNotes, double schedulingLeadSeconds,
@@ -56,6 +58,7 @@ public class NoteSpawner : MonoBehaviour
         }
 
         StopSpawning();
+        SpawnedCount = 0;
         pendingNotes = new Queue<Note.NoteData>(songNotes);
 
         // Pre-roll that lets a note travel the lane before chart time zero, so
@@ -66,6 +69,12 @@ public class NoteSpawner : MonoBehaviour
 
         SpawnDueNotes();
         return true;
+    }
+
+    public void RegisterHit(int noteId)
+    {
+        foreach (Note note in spawnedNotes)
+            if (note != null && note.Id == noteId) { note.RegisterHit(); return; }
     }
 
     public void StopSpawning()
@@ -105,7 +114,7 @@ public class NoteSpawner : MonoBehaviour
             GameObject newNote = Instantiate(prefab, spawnPoints[lane].position, Quaternion.identity);
             Note note = newNote.GetComponent<Note>();
             note.Initialize(data, hitZones[lane], spawnPoints[lane].position,
-                chartZeroDspTime, travelSeconds);
+                chartZeroDspTime, travelSeconds, SpawnedCount++);
             spawnedNotes.Add(note);
         }
     }
