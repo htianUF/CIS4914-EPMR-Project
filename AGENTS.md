@@ -2,6 +2,10 @@
 
 This project is an adapted Guitar Hero clone.
 
+## User Story
+
+Our user, Jeff, recently suffered a stroke, resulting in reduced mobility and dexterity in his right arm, especially in fine motor function in his fingers. Shortly after his stroke, his physical therapy specialist guiding his recovery recommends our platform, which Jeff uses to supplement his recovery plan. After setting up the platform and following the guided tutorial, he begins using it regularly. The gamification elements keep him engaged and consistently using the platform throughout his recovery. Every week, he checks his progress dashboard online and notices his pinching strength is getting stronger, which further encourages him to stay consistent! Along his recovery, Jeff’s specialist is able to track his progress and make corrections if needed.
+
 ## Unity validation
 
 If a real Unity compilation cannot run within the sandbox, have the user run and validate it in their Unity Editor. State clearly which checks ran locally and which require their validation. This keeps the user in control of Unity compilation on their machine.
