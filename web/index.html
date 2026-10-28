@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#183e37" />
+    <title>EPMR · User portal</title>
+  </head>
+  <body>
+    <main class="shell">
+      <a class="brand" href="./" aria-label="EPMR home"><span class="brand-mark" aria-hidden="true">E</span>EPMR<span class="brand-caption">User portal</span></a>
+      <section class="card" aria-labelledby="page-title">
+        <p class="eyebrow">YOUR EPMR ACCOUNT</p>
+        <h1 id="page-title">Welcome back.</h1>
+        <p id="intro" class="intro">Sign in to view your profile and levels.</p>
+        <p id="status" role="status" aria-live="polite">Connecting…</p>
+        <p id="error" class="error" role="alert" hidden></p>
+        <form id="login-form" hidden>
+          <label for="email">Email</label>
+          <input id="email" name="email" type="email" autocomplete="username" placeholder="you@example.com" required />
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required />
+          <button id="login" type="submit">Sign in <span aria-hidden="true">↗</span></button>
+        </form>
+        <section id="profile-panel" aria-label="Your profile" hidden>
+          <dl id="profile" hidden>
+            <div class="name-row"><dt>Name</dt><dd id="profile-name"></dd></div>
+            <div class="levels">
+              <div><dt>Speed level</dt><dd id="speed-level"></dd></div>
+              <div><dt>Strength level</dt><dd id="strength-level"></dd></div>
+            </div>
+          </dl>
+          <button id="retry" class="secondary" type="button" hidden>Try again</button>
+          <button id="logout" class="secondary" type="button">Log out <span aria-hidden="true">↗</span></button>
+        </section>
+      </section>
+      <p class="footer">CIS4914 · EPMR Project</p>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
