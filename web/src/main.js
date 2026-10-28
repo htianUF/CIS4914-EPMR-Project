@@ -10,6 +10,7 @@ const profile = byId('profile');
 const login = byId('login');
 const logout = byId('logout');
 const retry = byId('retry');
+let registering = false;
 let currentUser = null;
 let generation = 0;
 let pendingQuery = null;
@@ -37,6 +38,8 @@ function displaySession(session) {
   panel.hidden = !currentUser;
   byId('status').textContent = currentUser ? 'Loading your profile…' : '';
   byId('password').value = '';
+  byId('confirm-password').value = '';
+  if (!currentUser) setMode(false);
   if (currentUser) {
     // Keep Supabase calls outside the synchronous auth callback to avoid locks.
     const expectedGeneration = generation;
@@ -84,25 +87,74 @@ async function loadProfile() {
   }
 }
 
+function setMode(value) {
+  registering = value;
+  showError();
+  byId('status').textContent = '';
+  byId('registration-name').hidden = !value;
+  byId('registration-confirm').hidden = !value;
+  byId('name').required = value;
+  byId('confirm-password').required = value;
+  byId('email-label').textContent = value ? 'Email' : 'Username';
+  byId('password').autocomplete = value ? 'new-password' : 'current-password';
+  byId('password').minLength = value ? 6 : 0;
+  byId('password').value = '';
+  byId('confirm-password').value = '';
+  login.textContent = value ? 'Create account' : 'Sign in';
+  byId('auth-mode').textContent = value ? 'Back to sign in' : 'Create an account';
+}
+
+byId('auth-mode').addEventListener('click', () => setMode(!registering));
+
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (login.disabled) return;
-  login.disabled = true;
   showError();
-  byId('status').textContent = 'Signing in…';
+  if (registering && !byId('name').value.trim()) {
+    showError('Enter your name.');
+    byId('name').focus();
+    return;
+  }
+  if (registering && byId('password').value !== byId('confirm-password').value) {
+    showError('Passwords do not match.');
+    byId('confirm-password').focus();
+    return;
+  }
+  const wasRegistering = registering;
+  login.disabled = true;
+  byId('auth-mode').disabled = true;
+  byId('status').textContent = wasRegistering ? 'Creating account…' : 'Signing in…';
   try {
-    const { error } = await client.auth.signInWithPassword({
+    const credentials = {
       email: byId('email').value.trim(),
       password: byId('password').value,
-    });
-    if (error) throw error;
+    };
+    if (wasRegistering) {
+      const { data, error } = await client.auth.signUp({
+        ...credentials,
+        options: { data: { name: byId('name').value.trim() } },
+      });
+      if (error) throw error;
+      byId('name').value = '';
+      if (!data.session && !currentUser) {
+        setMode(false);
+        byId('status').textContent = 'Check your email for a confirmation link, then sign in. If you already have an account, sign in with your existing password.';
+      }
+    } else {
+      const { error } = await client.auth.signInWithPassword(credentials);
+      if (error) throw error;
+    }
   } catch {
     byId('status').textContent = '';
-    showError('Unable to sign in. Check your email and password, confirm your email if needed, and try again.');
-    byId('password').value = '';
+    showError(wasRegistering
+      ? 'Unable to create an account. Check your details and password requirements, or try again later. If you already registered, confirm your email and sign in.'
+      : 'Unable to sign in. Check your email and password, confirm your email if needed, and try again.');
     byId('password').focus();
   } finally {
+    byId('password').value = '';
+    byId('confirm-password').value = '';
     login.disabled = false;
+    byId('auth-mode').disabled = false;
   }
 });
 
