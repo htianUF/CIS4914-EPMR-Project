@@ -3,24 +3,21 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#183e37" />
-    <title>EPMR · User portal</title>
+    <meta name="theme-color" content="#ffffff" />
+    <title>EMPR - Physical Therapy</title>
   </head>
   <body>
     <main class="shell">
-      <a class="brand" href="./" aria-label="EPMR home"><span class="brand-mark" aria-hidden="true">E</span>EPMR<span class="brand-caption">User portal</span></a>
-      <section class="card" aria-labelledby="page-title">
-        <p class="eyebrow">YOUR EPMR ACCOUNT</p>
-        <h1 id="page-title">Welcome back.</h1>
-        <p id="intro" class="intro">Sign in to view your profile and levels.</p>
+      <h1 id="page-title">EMPR - Physical Therapy</h1>
+      <section aria-labelledby="page-title">
         <p id="status" role="status" aria-live="polite">Connecting…</p>
         <p id="error" class="error" role="alert" hidden></p>
         <form id="login-form" hidden>
-          <label for="email">Email</label>
-          <input id="email" name="email" type="email" autocomplete="username" placeholder="you@example.com" required />
+          <label for="email">Username</label>
+          <input id="email" name="email" type="email" autocomplete="username" required />
           <label for="password">Password</label>
           <input id="password" name="password" type="password" autocomplete="current-password" required />
-          <button id="login" type="submit">Sign in <span aria-hidden="true">↗</span></button>
+          <button id="login" type="submit">Sign in</button>
         </form>
         <section id="profile-panel" aria-label="Your profile" hidden>
           <dl id="profile" hidden>
@@ -31,10 +28,9 @@
             </div>
           </dl>
           <button id="retry" class="secondary" type="button" hidden>Try again</button>
-          <button id="logout" class="secondary" type="button">Log out <span aria-hidden="true">↗</span></button>
+          <button id="logout" class="secondary" type="button">Log out</button>
         </section>
       </section>
-      <p class="footer">CIS4914 · EPMR Project</p>
     </main>
     <script type="module" src="/src/main.js"></script>
   </body>

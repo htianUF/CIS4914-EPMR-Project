@@ -33,9 +33,9 @@ async function mockSupabase(page, { loginError = false, profileError = false, mi
 
 async function signIn(page) {
   await page.goto('/');
-  await page.getByLabel('Email', { exact: true }).fill(user.email);
+  await page.getByLabel('Username', { exact: true }).fill(user.email);
   await page.getByLabel('Password', { exact: true }).fill('test-password');
-  await expect(page.getByLabel('Email', { exact: true })).toHaveValue(user.email);
+  await expect(page.getByLabel('Username', { exact: true })).toHaveValue(user.email);
   await expect(page.getByLabel('Password', { exact: true })).toHaveValue('test-password');
   await page.getByRole('button', { name: 'Sign in' }).click();
 }

@@ -35,8 +35,6 @@ function displaySession(session) {
   retry.hidden = true;
   form.hidden = !!currentUser;
   panel.hidden = !currentUser;
-  byId('page-title').textContent = currentUser ? 'Your profile.' : 'Welcome back.';
-  byId('intro').hidden = !!currentUser;
   byId('status').textContent = currentUser ? 'Loading your profile…' : '';
   byId('password').value = '';
   if (currentUser) {
