@@ -8,3 +8,16 @@ https://www.enchor.us/ provides songs in a .opus format, which Unity does not su
 ```
 https://www.enchor.us/
 ```
+
+## Web user portal
+
+The standalone Supabase login and profile portal is in [`web/`](web/README.md).
+It displays the signed-in user's name, speed level, and strength level.
+See its README for local startup, the required database access policies, and tests.
+
+From the Project Branch, run the following:
+```
+cd web
+npm ci
+npm run dev
+```
