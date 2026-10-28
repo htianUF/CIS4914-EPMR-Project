@@ -69,3 +69,29 @@ Deploy the generated `web/dist` folder with any static host over HTTPS. The
 relative asset base supports hosting under a repository subpath. The `web` source
 folder itself requires Vite; do not serve it directly or open `index.html` as a
 local file. This app uses Supabase's persistent browser session and token refresh.
+
+## Self-service registration
+
+Choose **Create an account**, enter your name, email, password (at least six
+characters; the project's stronger password rules still apply), and matching
+confirmation, then submit. Check your email and confirm the account before
+signing in. Username on the sign-in form remains your email address. Existing
+accounts should sign in with their existing password. Signup responses do not
+reveal whether an address is registered. No deletion feature is included.
+
+In Supabase, enable email signup and configure Authentication → URL Configuration
+with the deployed portal as Site URL (and the appropriate development URL when
+testing). Confirmation uses that configured Site URL. Verify email delivery and
+rate limits before opening registration to users. No server key is needed.
+
+**Profile provisioning remains an administrator step.** Registration creates a
+Supabase Auth account and stores the submitted name in Auth metadata; it does
+not insert into `public."User"`. Provide exactly one matching email profile row
+and apply/verify the existing read policies. Until then the user can authenticate
+but sees a missing-profile message with retry and logout. Therapy levels must
+come from the database, not signup metadata. Automated provisioning requires a
+separately reviewed database trigger/function with access to the full schema.
+
+Registration browser tests cover password mismatch, confirmation (including an
+obfuscated existing-user response), server failure, and immediate-session mode.
+Tests mock HTTP responses; no real accounts or database records are created.

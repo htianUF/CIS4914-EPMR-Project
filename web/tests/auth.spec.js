@@ -117,3 +117,38 @@ test('profile strings render as text and the mobile page fits the viewport', asy
   await expect(page.locator('#strength-level')).toHaveText('Not set');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
+
+for (const outcome of ['confirmation', 'failure', 'session']) {
+  test(`registration handles ${outcome}`, async ({ page }) => {
+    await mockSupabase(page);
+    await page.route('**/auth/v1/signup', async route => {
+      expect(route.request().postDataJSON()).toMatchObject({
+        email: user.email, password: 'test-password', data: { name: 'New Player' },
+      });
+      return route.fulfill({ status: outcome === 'failure' ? 429 : 200,
+        json: outcome === 'failure' ? { msg: 'Rate limit exceeded' }
+          : outcome === 'session' ? session : { ...user, identities: [] } });
+    });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Create an account', exact: true }).click();
+    await page.getByLabel('Name', { exact: true }).fill('New Player');
+    await page.getByLabel('Email', { exact: true }).fill(user.email);
+    await page.getByLabel('Password', { exact: true }).fill('test-password');
+    await page.getByLabel('Confirm password', { exact: true }).fill('different-password');
+    await page.getByRole('button', { name: 'Create account', exact: true }).click();
+    await expect(page.getByRole('alert')).toHaveText('Passwords do not match.');
+    await page.getByLabel('Confirm password', { exact: true }).fill('test-password');
+    await page.getByRole('button', { name: 'Create account', exact: true }).click();
+    if (outcome === 'failure') {
+      await expect(page.getByRole('alert')).toContainText('Unable to create an account');
+      await expect(page.getByRole('button', { name: 'Create account', exact: true })).toBeEnabled();
+      await expect(page.getByLabel('Password', { exact: true })).toHaveValue('');
+    } else if (outcome === 'session') {
+      await expect(page.locator('#profile-name')).toHaveText(row.name);
+    } else {
+      await expect(page.getByRole('status')).toContainText('Check your email');
+      await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+      await expect(page.locator('#profile-panel')).toBeHidden();
+    }
+  });
+}
