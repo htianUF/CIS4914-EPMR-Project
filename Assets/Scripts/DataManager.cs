@@ -15,7 +15,7 @@ public class DataManager : MonoBehaviour
     public const string MockPlaylistId = "mock-playlist";
     public const int MockSpeedLevel = 1;
     public const int MockStrengthLevel = 1;
-    public const double MockTargetForce = 7.0;
+    public const double MockTargetForce = 23.45;
 
     public static Epmr.Gameplay.SessionRecord CreateMockSession()
     {

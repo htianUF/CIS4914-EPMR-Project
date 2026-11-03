@@ -49,15 +49,22 @@ namespace Epmr.Gameplay
         }
     }
 
+    internal enum InputTransition
+    {
+        None,
+        Pressed,
+        Released
+    }
+
     // The sensor FSM feeds edges to the distinct lane state in GameplaySession.
     internal sealed class FsrInput
     {
         public bool Closed { get; private set; }
-        public bool? Read(double reading)
+        public InputTransition ReadTransition(double reading)
         {
-            if (!Closed && reading > GameplaySession.PressThreshold) { Closed = true; return true; }
-            if (Closed && reading <= GameplaySession.ReleaseThreshold) { Closed = false; return false; }
-            return null;
+            if (!Closed && reading > GameplaySession.PressThreshold) { Closed = true; return InputTransition.Pressed; }
+            if (Closed && reading <= GameplaySession.ReleaseThreshold) { Closed = false; return InputTransition.Released; }
+            return InputTransition.None;
         }
         public void Reset() { Closed = false; }
     }

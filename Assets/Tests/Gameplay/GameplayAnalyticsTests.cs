@@ -23,6 +23,52 @@ public class GameplayAnalyticsTests
         Assert.That(game.ShortPresses, Is.Empty);
         Assert.That(game.LongPresses, Is.Empty);
     }
+
+    [Test] public void ForceSamplesFollowHitAndReleaseCallbacksAndPreserveLaneAndReading()
+    {
+        var game = Create(Note(1, 1, 4, 2));
+        var events = new List<string>();
+        var lanes = new List<int>();
+        var forces = new List<double>();
+        game.Judged += (note, result) => events.Add("hit");
+        game.InputEdge += (lane, down, time, id) => { if (!down) events.Add("release"); };
+        game.ForceSampled += (lane, force) => {
+            events.Add("force");
+            lanes.Add(lane);
+            forces.Add(force);
+        };
+
+        game.Sample(2, 1, 3.5);
+        game.Sample(2, 1.1, 4.2);
+        game.Sample(2, 1.2, 0.2);
+
+        CollectionAssert.AreEqual(new[] { "hit", "force", "force", "release", "force" }, events);
+        CollectionAssert.AreEqual(new[] { 2, 2, 2 }, lanes);
+        CollectionAssert.AreEqual(new[] { 3.5, 4.2, 0.2 }, forces);
+    }
+
+    [Test] public void ForceSamplesIgnoreInvalidStaleDuplicateAndEndedInput()
+    {
+        var game = Create();
+        var forces = new List<double>();
+        game.ForceSampled += (lane, force) => forces.Add(force);
+        game.Sample(0, 1, 1);
+        game.Sample(0, 1, 2);
+        game.Sample(0, 0.9, 3);
+        game.Sample(0, 1.1, double.NaN);
+        game.Sample(0, 1.2, double.PositiveInfinity);
+        game.Sample(0, 1.3, -1);
+        game.Sample(0, 1.4, 1, false);
+        game.Sample(-1, 1.5, 1);
+        game.Sample(4, 1.5, 1);
+        game.Sample(0, double.NaN, 1);
+        game.Sample(1, 0.5, 2); // Timestamps are tracked independently per lane.
+        game.Sample(0, 1.5, 3);
+        game.End(2, 100, 0);
+        game.Sample(0, 3, 4);
+
+        CollectionAssert.AreEqual(new[] { 1.0, 2.0, 3.0 }, forces);
+    }
     [Test] public void PhysicalTimeAndLaneArePreservedAndHeldInputDoesNotRepeat()
     {
         var game = Create(Note(1, 5, 5));
@@ -31,7 +77,8 @@ public class GameplayAnalyticsTests
         game.Sample(0, 5.08, 1);
         Assert.That(game.ShortPresses.Count, Is.EqualTo(1));
         Assert.That(game.ShortPresses[0].start_time, Is.EqualTo(5.08));
-        Assert.That(game.ShortPresses[0].accuracy, Is.EqualTo(0.5));
+        // Accuracy is distance from the note start: timing error times lane speed (3).
+        Assert.That(game.ShortPresses[0].accuracy, Is.EqualTo(0.24).Within(1e-9));
         Assert.That(game.ShortPresses[0].session_id, Is.EqualTo("mock"));
     }
     [Test] public void LateSampleBeforeAdvanceUsesItsOwnJudgmentTime()
@@ -40,7 +87,7 @@ public class GameplayAnalyticsTests
         game.Sample(0, 5.01, 1); // Received/drained on a later render frame.
         game.Advance(5.5);
         Assert.That(game.ShortPresses[0].start_time, Is.EqualTo(5.01));
-        Assert.That(game.ShortPresses[0].accuracy, Is.EqualTo(1));
+        Assert.That(game.ShortPresses[0].accuracy, Is.EqualTo(0.03).Within(1e-9));
     }
     [Test] public void MissIsResolvedOnceAndExtraPressesAreNotRecords()
     {
@@ -71,22 +118,35 @@ public class GameplayAnalyticsTests
     }
     [Test] public void LongPressWindowIncludesBothEndpoints()
     {
-        foreach (double time in new[] { 1.0, 2.0 })
+        foreach (double time in new[] { -0.8, 1.0 })
         {
-            var game = Create(Note(1, 1, 2));
+            var game = Create(Note(1, 0, 1));
             game.Sample(0, time, 1);
-            game.Advance(2.1);
+            game.Advance(1.1);
             Assert.That(game.LongPresses.Count, Is.EqualTo(1));
             Assert.That(game.LongPresses[0].start_time, Is.EqualTo(time));
         }
     }
-    [Test] public void PressBeforeLongStartDoesNotBecomeHitWhileHeld()
+    [Test] public void PressBeforeLongWindowDoesNotBecomeHitWhileHeld()
     {
         var game = Create(Note(1, 1, 2));
-        game.Sample(0, 0.99, 1);
+        game.Sample(0, 0.19, 1); // Before the window opens at start minus 0.8 seconds.
         game.Sample(0, 1.1, 1);
         game.Advance(3);
         Assert.That(game.LongPresses, Is.Empty);
+    }
+    [Test] public void PressBeforeLongStartWithinWindowIsAcceptedOnce()
+    {
+        var game = Create(Note(1, 1, 2));
+        var results = new List<string>();
+        game.Judged += (note, result) => results.Add(result);
+        game.Sample(0, 0.99, 1);
+        CollectionAssert.AreEqual(new[] { "Perfect" }, results);
+        game.Sample(0, 1.1, 1);
+        game.Advance(3);
+        Assert.That(game.LongPresses.Count, Is.EqualTo(1));
+        Assert.That(game.LongPresses[0].start_time, Is.EqualTo(0.99));
+        Assert.That(results.Count, Is.EqualTo(1));
     }
     [Test] public void TailClipsTraceAndDoesNotRequireRelease()
     {
@@ -239,11 +299,11 @@ public class GameplayAnalyticsTests
         game.Sample(0, 1.2, 0);
         game.Sample(0, 2, 1);
         game.Sample(0, 2.1, 0);
-        game.Sample(0, 3.9, 1); // Late accepted long-note onset still counts as Perfect.
+        game.Sample(0, 3.9, 1); // Late accepted long-note onset counts as Good.
         game.Sample(0, 3.95, 0);
         game.End(6, 100, chart.Length, finished: true);
-        Assert.That(perfect, Is.EqualTo(2));
-        Assert.That(good, Is.EqualTo(1));
+        Assert.That(perfect, Is.EqualTo(1));
+        Assert.That(good, Is.EqualTo(2));
         Assert.That(miss, Is.EqualTo(2));
         Assert.That(perfect + good + miss, Is.EqualTo(chart.Length));
         Assert.That(game.ShortPresses.Count, Is.EqualTo(2));

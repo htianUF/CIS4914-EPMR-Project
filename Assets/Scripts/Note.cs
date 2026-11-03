@@ -23,7 +23,8 @@ public class Note : MonoBehaviour
     private double travelSeconds;
     private float laneLength;
     private bool initialized;
-    private bool headHit;
+    // The initial press was accepted; a long note may still have sustain remaining.
+    private bool hasBeenHit;
     private LongNote longNote;
     private double sustainLength;
     private double remainingSustainSeconds;
@@ -33,7 +34,7 @@ public class Note : MonoBehaviour
 
     public int Id { get; private set; }
 
-    public bool CanBeHit => initialized && !headHit;
+    public bool CanBeHit => initialized && !hasBeenHit;
 
     public void Initialize(NoteData data, Transform targetZone, Vector3 startPosition,
         double scheduledChartZeroDspTime, double travelTime, int noteId = 0)
@@ -48,7 +49,7 @@ public class Note : MonoBehaviour
         travelSeconds = travelTime;
         laneLength = Vector3.Distance(startPosition, targetZone.position);
         sustainLength = NotePlaybackTiming.SustainLength(durationMs, laneLength, travelSeconds);
-        headHit = false;
+        hasBeenHit = false;
         TryGetComponent(out longNote);
         if (longNote != null)
         {
@@ -69,7 +70,7 @@ public class Note : MonoBehaviour
         double progress = RefreshPosition();
         // A missed sustain stays alive until its tail has cleared the lane.
         double tailDistancePastHitZone = (progress - 1.0) * laneLength - sustainLength;
-        if ((headHit && remainingSustainSeconds <= 0) ||
+        if ((hasBeenHit && remainingSustainSeconds <= 0) ||
             tailDistancePastHitZone >= CleanupDistancePastHitZone)
         {
             Destroy(gameObject);
@@ -90,11 +91,11 @@ public class Note : MonoBehaviour
 
         // After a successful hit, clip the sustain at the hit zone. An early hit
         // still travels to the zone before the body starts shrinking.
-        double visibleProgress = headHit ? System.Math.Min(progress, 1.0) : progress;
+        double visibleProgress = hasBeenHit ? System.Math.Min(progress, 1.0) : progress;
         transform.position = Vector3.LerpUnclamped(spawnPosition, hitZone.position, (float)visibleProgress);
         if (longNote != null)
         {
-            double visibleLength = headHit
+            double visibleLength = hasBeenHit
                 ? remainingSustainSeconds * laneLength / travelSeconds
                 : sustainLength;
             longNote.SetSustainHeight((float)visibleLength);
@@ -146,6 +147,12 @@ public class Note : MonoBehaviour
         strengthMeter = null;
     }
 
+    public void UpdateStrengthMeter(double force, double targetForce)
+    {
+        if (strengthMeter != null && strengthMeter.TryGetComponent<StrengthMeter>(out var meter))
+            meter.SetForce(force, targetForce);
+    }
+
     private void OnDestroy()
     {
         ReleaseStrengthMeter();
@@ -153,7 +160,7 @@ public class Note : MonoBehaviour
 
     private void ConsumeHead()
     {
-        headHit = true;
+        hasBeenHit = true;
         if (durationMs > 0 && longNote != null)
         {
             longNote.SetHeadVisible(false);

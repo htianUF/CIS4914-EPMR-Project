@@ -198,3 +198,4 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7407a0076e3244e0fb40a8fffd6d3bbd, type: 3}
   m_Name: 
   m_EditorClassIdentifier: '::'
+  strengthMeterBar: {fileID: 4346306465757526497}

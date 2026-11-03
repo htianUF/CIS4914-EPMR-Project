@@ -50,6 +50,7 @@ namespace Epmr.Gameplay
         public readonly List<LongPressRecord> LongPresses = new List<LongPressRecord>();
         public event Action<GameplayNote, string> Judged;
         public event Action<int, bool, double, long> InputEdge;
+        public event Action<int, double> ForceSampled;
         private sealed class Lane
         {
             public bool Closed, Available = true;
@@ -95,8 +96,8 @@ namespace Epmr.Gameplay
             AdvanceLane(lane, time);
             lane.Last = time;
             lane.Available = true;
-            bool? edge = lane.Input.Read(reading);
-            if (edge == true && !lane.Closed)
+            InputTransition transition = lane.Input.ReadTransition(reading);
+            if (transition == InputTransition.Pressed && !lane.Closed)
             {
                 lane.Closed = true;
                 lane.Press = ++pressSequence;
@@ -104,12 +105,14 @@ namespace Epmr.Gameplay
                 Hit(laneIndex, lane, time);
             }
             if (lane.Hold != null) lane.Hold.all_force_points.Add(new ForcePoint(time, reading));
-            if (edge == false && lane.Closed)
+            if (transition == InputTransition.Released && lane.Closed)
             {
                 lane.Closed = false;
                 InputEdge?.Invoke(laneIndex, false, time, lane.Press);
                 FinishHold(lane, time);
             }
+            // Publish after hit/release callbacks so visuals reflect this same sample.
+            ForceSampled?.Invoke(laneIndex, reading);
         }
 
         private void Hit(int laneIndex, Lane lane, double time)

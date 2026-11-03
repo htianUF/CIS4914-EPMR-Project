@@ -100,6 +100,12 @@ public class NoteSpawner : MonoBehaviour
             if (note != null && note.GetLane() == lane) note.ReleaseStrengthMeter();
     }
 
+    public void UpdateStrengthMeters(int lane, double force, double targetForce)
+    {
+        foreach (Note note in spawnedNotes)
+            if (note != null && note.GetLane() == lane) note.UpdateStrengthMeter(force, targetForce);
+    }
+
     void Update()
     {
         SpawnDueNotes();

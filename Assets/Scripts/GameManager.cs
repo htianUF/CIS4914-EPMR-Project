@@ -28,7 +28,7 @@ public class GameManager : MonoBehaviour
     private int goodCount;
     private int missCount;
     private SerialPort serialPort;
-    private readonly string PORT = "/dev/cu.usbmodem101";
+    private readonly string PORT = "/dev/cu.usbmodem1101";
     private struct SensorFrame
     {
         public double Time;
@@ -38,7 +38,7 @@ public class GameManager : MonoBehaviour
     private Thread serialThread;
     private volatile bool running, inputFault;
     private bool useKeyboard;
-    private GameplaySession analytics;
+    private GameplaySession gameplaySession;
     private double runClockOrigin, chartOrigin, lastSensorTime;
     private static double Clock => (double)System.Diagnostics.Stopwatch.GetTimestamp() /
         System.Diagnostics.Stopwatch.Frequency;
@@ -132,7 +132,7 @@ public class GameManager : MonoBehaviour
                 for (int i = 0; i < 4; i++) MarkInputUnavailable(i, Math.Min(now, songEnd));
         }
         // Drain timestamped samples before expiring notes or completing the song.
-        analytics.Advance(Math.Min(now, songEnd));
+        gameplaySession.Advance(Math.Min(now, songEnd));
         if (now >= songEnd) ReturnToHome();
     }
 
@@ -147,16 +147,21 @@ public class GameManager : MonoBehaviour
         if (!pressed) noteSpawner.ReleaseStrengthMeters(lane);
     }
 
+    private void OnForceSampled(int lane, double force)
+    {
+        noteSpawner.UpdateStrengthMeters(lane, force, gameplaySession.Session.target_force);
+    }
+
     private void SampleInput(int lane, double time, double reading)
     {
-        analytics.Sample(lane, time, reading);
-        if (!analytics.IsAvailable(lane)) noteSpawner.ReleaseStrengthMeters(lane);
+        gameplaySession.Sample(lane, time, reading);
+        if (!gameplaySession.IsAvailable(lane)) noteSpawner.ReleaseStrengthMeters(lane);
     }
 
     private void MarkInputUnavailable(int lane, double time)
     {
-        analytics.Unavailable(lane, time);
-        if (!analytics.IsAvailable(lane)) noteSpawner.ReleaseStrengthMeters(lane);
+        gameplaySession.Unavailable(lane, time);
+        if (!gameplaySession.IsAvailable(lane)) noteSpawner.ReleaseStrengthMeters(lane);
     }
 
     void ShowResult(string result)
@@ -263,10 +268,11 @@ public class GameManager : MonoBehaviour
             chart.Add(new GameplayNote { Id = noteId++, Lane = note.lane,
                 Start = chartOrigin + note.startTimeMs / 1000.0,
                 End = chartOrigin + (note.startTimeMs + (double)note.durationMs) / 1000.0 });
-        analytics = new GameplaySession(DataManager.CreateMockSession(), chart, 4,
+        gameplaySession = new GameplaySession(DataManager.CreateMockSession(), chart, 4,
             DataManager.difficultySpeed);
-        analytics.Judged += OnJudged;
-        analytics.InputEdge += OnInputEdge;
+        gameplaySession.Judged += OnJudged;
+        gameplaySession.InputEdge += OnInputEdge;
+        gameplaySession.ForceSampled += OnForceSampled;
 
         songAudioSource.Stop();
         songAudioSource.clip = songPlayback;
@@ -293,22 +299,23 @@ public class GameManager : MonoBehaviour
 
     private void FinishAnalytics(bool finished)
     {
-        if (analytics == null) return;
+        if (gameplaySession == null) return;
         double elapsed = Clock - runClockOrigin;
         double end = Math.Min(elapsed, chartOrigin + songPlayback.length);
         double completion = finished ? 100 : Math.Max(0, elapsed - chartOrigin) / songPlayback.length * 100;
         // Keep normal completion callbacks connected so final-window misses reach
         // the results screen. Teardown must avoid callbacks into destroyed UI.
-        if (!finished) analytics.Judged -= OnJudged;
-        analytics.End(end, completion, noteSpawner.SpawnedCount, finished);
-        analytics.Judged -= OnJudged;
-        analytics.InputEdge -= OnInputEdge;
-        LogRecord("Session", analytics.Session);
-        foreach (ShortPressRecord record in analytics.ShortPresses)
+        if (!finished) gameplaySession.Judged -= OnJudged;
+        gameplaySession.End(end, completion, noteSpawner.SpawnedCount, finished);
+        gameplaySession.Judged -= OnJudged;
+        gameplaySession.InputEdge -= OnInputEdge;
+        gameplaySession.ForceSampled -= OnForceSampled;
+        LogRecord("Session", gameplaySession.Session);
+        foreach (ShortPressRecord record in gameplaySession.ShortPresses)
             LogRecord("ShortPress", record);
-        foreach (LongPressRecord record in analytics.LongPresses)
+        foreach (LongPressRecord record in gameplaySession.LongPresses)
             LogRecord("LongPress", record);
-        analytics = null;
+        gameplaySession = null;
     }
 
     private static void LogRecord(string kind, object record)
