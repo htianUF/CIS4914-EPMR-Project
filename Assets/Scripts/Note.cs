@@ -3,6 +3,7 @@ using UnityEngine;
 public class Note : MonoBehaviour
 {
     private const float CleanupDistancePastHitZone = 3f;
+    private const int StrengthMeterMinimumDurationMs = 1000;
 
     // Chart times are relative to the start of the song.
     [System.Serializable]
@@ -26,6 +27,9 @@ public class Note : MonoBehaviour
     private LongNote longNote;
     private double sustainLength;
     private double remainingSustainSeconds;
+    private GameObject strengthMeterPrefab;
+    private Transform strengthMeterSpawnPoint;
+    private GameObject strengthMeter;
 
     public int Id { get; private set; }
 
@@ -112,7 +116,39 @@ public class Note : MonoBehaviour
     // Judgment belongs to GameplaySession and uses the physical sample timestamp.
     public void RegisterHit()
     {
-        if (CanBeHit) ConsumeHead();
+        if (!CanBeHit) return;
+
+        ConsumeHead();
+        if (durationMs <= StrengthMeterMinimumDurationMs || longNote == null) return;
+
+        if (strengthMeterPrefab == null || strengthMeterSpawnPoint == null)
+        {
+            Debug.LogWarning("Cannot create strength meter: prefab or spawn point is missing.", this);
+            return;
+        }
+
+        strengthMeter = Instantiate(strengthMeterPrefab, strengthMeterSpawnPoint.position,
+            Quaternion.identity);
+        strengthMeter.SetActive(true);
+    }
+
+    public void ConfigureStrengthMeter(GameObject prefab, Transform spawnPoint)
+    {
+        strengthMeterPrefab = prefab;
+        strengthMeterSpawnPoint = spawnPoint;
+    }
+
+    public void ReleaseStrengthMeter()
+    {
+        if (strengthMeter == null) return;
+
+        Destroy(strengthMeter);
+        strengthMeter = null;
+    }
+
+    private void OnDestroy()
+    {
+        ReleaseStrengthMeter();
     }
 
     private void ConsumeHead()

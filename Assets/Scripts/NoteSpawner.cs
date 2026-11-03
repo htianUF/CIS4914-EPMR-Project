@@ -5,8 +5,10 @@ public class NoteSpawner : MonoBehaviour
 {
     public GameObject notePrefab;
     public GameObject longNotePrefab;
+    public GameObject strengthMeterPrefab;
     public Transform[] spawnPoints;
     public Transform[] hitZones;
+    public Transform strengthMeterSpawnPoint;
     private Queue<Note.NoteData> pendingNotes;
     private readonly List<Note> spawnedNotes = new List<Note>();
     private double chartZeroDspTime;
@@ -92,6 +94,12 @@ public class NoteSpawner : MonoBehaviour
         spawnedNotes.Clear();
     }
 
+    public void ReleaseStrengthMeters(int lane)
+    {
+        foreach (Note note in spawnedNotes)
+            if (note != null && note.GetLane() == lane) note.ReleaseStrengthMeter();
+    }
+
     void Update()
     {
         SpawnDueNotes();
@@ -115,6 +123,7 @@ public class NoteSpawner : MonoBehaviour
             Note note = newNote.GetComponent<Note>();
             note.Initialize(data, hitZones[lane], spawnPoints[lane].position,
                 chartZeroDspTime, travelSeconds, SpawnedCount++);
+            note.ConfigureStrengthMeter(strengthMeterPrefab, strengthMeterSpawnPoint);
             spawnedNotes.Add(note);
         }
     }

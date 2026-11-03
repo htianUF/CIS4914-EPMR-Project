@@ -107,7 +107,7 @@ public class GameManager : MonoBehaviour
         {
             inputFault = false;
             while (samples.TryDequeue(out _)) { }
-            for (int i = 0; i < 4; i++) analytics.Unavailable(i, Math.Min(now, songEnd));
+            for (int i = 0; i < 4; i++) MarkInputUnavailable(i, Math.Min(now, songEnd));
         }
         if (useKeyboard)
         {
@@ -116,9 +116,9 @@ public class GameManager : MonoBehaviour
             {
                 bool[] keys = { keyboard.aKey.isPressed, keyboard.sKey.isPressed,
                     keyboard.dKey.isPressed, keyboard.fKey.isPressed };
-                for (int i = 0; i < 4; i++) analytics.Sample(i, Math.Min(now, songEnd), keys[i] ? 1 : 0);
+                for (int i = 0; i < 4; i++) SampleInput(i, Math.Min(now, songEnd), keys[i] ? 1 : 0);
             }
-            else for (int i = 0; i < 4; i++) analytics.Unavailable(i, Math.Min(now, songEnd));
+            else for (int i = 0; i < 4; i++) MarkInputUnavailable(i, Math.Min(now, songEnd));
         }
         else
         {
@@ -126,10 +126,10 @@ public class GameManager : MonoBehaviour
             {
                 double time = frame.Time - runClockOrigin;
                 lastSensorTime = time;
-                for (int i = 0; i < 4; i++) analytics.Sample(i, time, frame.Values[i]);
+                for (int i = 0; i < 4; i++) SampleInput(i, time, frame.Values[i]);
             }
             if (now - lastSensorTime > 0.5)
-                for (int i = 0; i < 4; i++) analytics.Unavailable(i, Math.Min(now, songEnd));
+                for (int i = 0; i < 4; i++) MarkInputUnavailable(i, Math.Min(now, songEnd));
         }
         // Drain timestamped samples before expiring notes or completing the song.
         analytics.Advance(Math.Min(now, songEnd));
@@ -140,6 +140,23 @@ public class GameManager : MonoBehaviour
     {
         if (result != "Miss") noteSpawner.RegisterHit(note.Id);
         ShowResult(result);
+    }
+
+    private void OnInputEdge(int lane, bool pressed, double time, long pressId)
+    {
+        if (!pressed) noteSpawner.ReleaseStrengthMeters(lane);
+    }
+
+    private void SampleInput(int lane, double time, double reading)
+    {
+        analytics.Sample(lane, time, reading);
+        if (!analytics.IsAvailable(lane)) noteSpawner.ReleaseStrengthMeters(lane);
+    }
+
+    private void MarkInputUnavailable(int lane, double time)
+    {
+        analytics.Unavailable(lane, time);
+        if (!analytics.IsAvailable(lane)) noteSpawner.ReleaseStrengthMeters(lane);
     }
 
     void ShowResult(string result)
@@ -249,6 +266,7 @@ public class GameManager : MonoBehaviour
         analytics = new GameplaySession(DataManager.CreateMockSession(), chart, 4,
             DataManager.difficultySpeed);
         analytics.Judged += OnJudged;
+        analytics.InputEdge += OnInputEdge;
 
         songAudioSource.Stop();
         songAudioSource.clip = songPlayback;
@@ -284,6 +302,7 @@ public class GameManager : MonoBehaviour
         if (!finished) analytics.Judged -= OnJudged;
         analytics.End(end, completion, noteSpawner.SpawnedCount, finished);
         analytics.Judged -= OnJudged;
+        analytics.InputEdge -= OnInputEdge;
         LogRecord("Session", analytics.Session);
         foreach (ShortPressRecord record in analytics.ShortPresses)
             LogRecord("ShortPress", record);
