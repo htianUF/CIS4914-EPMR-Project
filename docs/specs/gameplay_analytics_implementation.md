@@ -1,0 +1,35 @@
+# Gameplay and analytics integration
+
+Each PLAY attempt starts a fresh in-memory song run. `DataManager` supplies mock session/user/playlist IDs, speed and strength levels, and a fixed target of 0.6. The mock session ID deliberately repeats; this is not a real identity or session service. Records are discarded when the next attempt starts. There is no backend or file persistence.
+
+## Input and clocks
+
+- Serial input remains four comma-separated numeric readings at 9600 baud; sensor index maps directly to lane index, 0–3. The reader timestamps each complete line using `Stopwatch`, independently of render frames. All readings in that line share that timestamp.
+- This protocol has no device acquisition timestamp. Host receipt time is the best available approximation of physical onset; serial transit latency is not corrected. Samples are queued (maximum 2048 frames) and processed in order on the main thread before judgments expire. Gameplay judgments execute synchronously when each queued physical press is processed, so the onset sample cannot be lost through delayed callbacks.
+- Stored timestamps are seconds from PLAY, including scheduled pre-roll. Chart times are translated into that same timebase using the audio DSP scheduling origin. A chart note at 5 seconds therefore has a session timestamp of pre-roll + 5 seconds.
+- `DataManager.PressThreshold` and `ReleaseThreshold` are constants, 0.6 and 0.3. Press requires strictly greater than 0.6; release accepts equality with 0.3. Each sensor FSM feeds its separate lane state. Held readings never trigger additional note hits.
+- The FSM spec describes thresholds in pounds, but the existing wire protocol contains no calibration information. This implementation preserves device values and conservatively labels analytics `sensor_reading` at the session level; it performs no ADC-to-pound conversion or calibration. Device values must be in the same scale as thresholds and target. Confirm/calibrate the hardware before interpreting recorded values as physical force.
+- Invalid, negative, nonfinite, duplicate and reordered readings cannot create release edges. Invalid readings cancel that lane's current hold and reset its sensor and lane states. A valid later reading restores availability and can start a fresh press. Malformed frames, serial faults, queue overflow and 0.5 seconds without a complete frame cancel all active lanes. No physical release is fabricated. This resolves the conflict between FSM invariant 5 and its invalid-input rules/acceptance criteria in favor of the latter and the analytics cancellation requirements.
+- If the serial device cannot open, A/S/D/F supply synthetic 1/0 readings each frame through exactly the same FSM and judgment path. Keyboard values are test readings, not measured force. Without a keyboard, its lanes become unavailable. A disconnected serial device does not automatically switch input sources mid-song.
+
+## Gameplay decisions
+
+`NoteJudge` is the authoritative judgment boundary; `GameplaySession` routes physical edges and consumes its decisions for analytics. Stable per-chart note IDs and physical press IDs correlate records. Each note can be accepted once and each edge can accept at most one note. For overlapping eligible notes in one lane, the nearest scheduled head wins. Different lanes remain independent.
+
+Short notes retain the existing world-distance windows: Perfect at distance ≤0.2 and Good at distance ≤0.8, evaluated at the physical sample time using configured lane speed. The stored gameplay accuracy is an ordinal, unitless value: 1 for Perfect, 0.5 for Good; larger is better. Missed notes and unmatched presses produce no press records. A note expires once after its hit window; idle presses do not inflate miss counts.
+
+A long note accepts a new press anywhere in its inclusive `[start, end]` interval. A press that started before the interval does not become eligible merely by remaining held. Each accepted long-note onset counts as Perfect and each unhit long note counts as Miss in the results screen. Late eligible onsets receive the same hit result as on-time onsets. These are note outcome counts; long notes still never create short-note accuracy records. Measurement begins at physical onset and ends at the earlier of physical release and scheduled tail. Early releases are eligible partial strength measurements, not accuracy penalties. Duration and end time describe the measured interval; no completion flag or end reason is stored. Faults and song termination cancel unresolved holds; they do not qualify them. Holds whose tails were already reached finish normally.
+
+## Force records
+
+The onset sample is included, as is a release or tail sample if an actual reading occurs exactly there. Samples after the tail are excluded. No synthetic readings are appended to `all_force_points`; the separate `end_time` supplies the clipped end boundary. Press record IDs share one incrementing namespace within an attempt. Physical press IDs use their own namespace. The fixed `target_force` and `unit` are stored only on the parent session; every long record and force point inherits them. Calibration metadata is not stored.
+
+Metrics use zero-order hold: each sample value applies until the next retained sample or end boundary. Duration is the actual interval length, max is the largest retained reading, and sustained time is the longest uninterrupted interval at or above target. An interval greater than 0.25 seconds has unknown coverage and breaks sustained time; no force is inferred across it. `avg_force` is integral / covered seconds (or 0 with zero coverage); with complete coverage this equals integral / duration. Covered time is tracked only during calculation and is not serialized. Gaps remain visible in the raw timestamps; no coverage summary fields are stored.
+
+## End-of-song validation
+
+At normal audio completion, every unresolved queued note receives exactly one Miss, including notes whose windows or tails extend beyond the audio boundary. Perfect + Good + Miss therefore equals the original queue length on the final screen. An interrupted run does not mark future notes missed.
+
+At normal audio completion, the Unity Console receives one JSON `Session` plus all `ShortPress` and `LongPress` records. Long JSON messages are split into numbered 10,000-character parts to preserve the entire trace. Filter Console messages by `Analytics`. Session completion is elapsed audio percentage, 100 at normal finish, independent of note accuracy; `total_notes` counts actual spawned notes. Destruction during a run prints the partial summary and finalized records, cancelling outstanding holds.
+
+Run **Edit Mode → Epmr.Gameplay.Tests** in the Unity Test Runner, plus the existing `Epmr.ChartTiming.Tests` suite. Play a song using sensors or A/S/D/F, verify that holding one key does not retrigger short notes, start a long note late, release early, and inspect its printed start time, duration, force trace and end time. Play the song again to verify records reset for the new mocked attempt.

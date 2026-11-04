@@ -1467,7 +1467,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GameManager
   resultText: {fileID: 1909622952}
-  gameDuration: 30
 --- !u!4 &1712533483
 Transform:
   m_ObjectHideFlags: 0
@@ -1482,6 +1481,37 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1817653228
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1817653229}
+  m_Layer: 0
+  m_Name: StrengthMeterSpawnPoint
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1817653229
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1817653228}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 4.51, y: -9.21, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2016538264}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1909622950
 GameObject:
@@ -1654,6 +1684,7 @@ Transform:
   - {fileID: 194241308}
   - {fileID: 1686006874}
   - {fileID: 1181544209}
+  - {fileID: 1817653229}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &2016538265
@@ -1669,6 +1700,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::NoteSpawner
   notePrefab: {fileID: 8384965877659784445, guid: ec4fdd6225f0bd3488d99a8bd7f54e5f, type: 3}
+  longNotePrefab: {fileID: 8384965877659784445, guid: b58c07b60f6454b56b9fa3b05dd71cb3, type: 3}
+  strengthMeterPrefab: {fileID: 8384965877659784445, guid: 4bbf16623112c4584b4fc029e190a9d7, type: 3}
   spawnPoints:
   - {fileID: 1086513884}
   - {fileID: 194241308}
@@ -1679,7 +1712,7 @@ MonoBehaviour:
   - {fileID: 2118083238}
   - {fileID: 635525397}
   - {fileID: 868756114}
-  spawnInterval: 2
+  strengthMeterSpawnPoint: {fileID: 1817653229}
 --- !u!1 &2035070042
 GameObject:
   m_ObjectHideFlags: 0

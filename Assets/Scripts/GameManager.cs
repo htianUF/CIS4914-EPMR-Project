@@ -2,7 +2,15 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using TMPro;
 using UnityEngine.UI;
+using System.IO.Ports;
 using System.Collections.Generic;
+using System;
+using System.Globalization;
+using System.Collections.Concurrent;
+using Epmr.Gameplay;
+using System.Threading;
+
+
 
 public class GameManager : MonoBehaviour
 {
@@ -19,7 +27,21 @@ public class GameManager : MonoBehaviour
     private int perfectCount;
     private int goodCount;
     private int missCount;
-
+    private SerialPort serialPort;
+    private readonly string PORT = "/dev/cu.usbmodem1101";
+    private struct SensorFrame
+    {
+        public double Time;
+        public double[] Values;
+    }
+    private readonly ConcurrentQueue<SensorFrame> samples = new ConcurrentQueue<SensorFrame>();
+    private Thread serialThread;
+    private volatile bool running, inputFault;
+    private bool useKeyboard;
+    private GameplaySession gameplaySession;
+    private double runClockOrigin, chartOrigin, lastSensorTime;
+    private static double Clock => (double)System.Diagnostics.Stopwatch.GetTimestamp() /
+        System.Diagnostics.Stopwatch.Frequency;
     void Start()
     {
         resultText.gameObject.SetActive(false);
@@ -33,79 +55,113 @@ public class GameManager : MonoBehaviour
         songAudioSource.loop = false;
         songAudioSource.spatialBlend = 0f;
         CreateHomeMenu();
+        try
+        {
+            serialPort = new SerialPort(PORT, 9600) { ReadTimeout = 500 };
+            serialPort.Open();
+            running = true;
+            serialThread = new Thread(SerialMonitor) { IsBackground = true };
+            serialThread.Start();
+        }
+        catch (Exception exception) when (exception is System.IO.IOException ||
+            exception is UnauthorizedAccessException || exception is ArgumentException ||
+            exception is InvalidOperationException || exception is NotSupportedException)
+        {
+            useKeyboard = true;
+            Debug.LogWarning($"Sensor unavailable ({exception.Message}). Using A/S/D/F keyboard input.", this);
+        }
+    }
+
+    private void SerialMonitor()
+    {
+        while (running)
+        {
+            try
+            {
+                string line = serialPort.ReadLine();
+                double timestamp = Clock; // Host receipt time; firmware supplies no timestamp.
+                string[] parts = line.Split(',');
+                double[] values = new double[4];
+                if (parts.Length != 4) { inputFault = true; continue; }
+                for (int i = 0; i < 4; i++)
+                    if (!double.TryParse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out values[i]))
+                        values[i] = double.NaN;
+                if (samples.Count >= 2048) { inputFault = true; continue; }
+                samples.Enqueue(new SensorFrame { Time = timestamp, Values = values });
+            }
+            catch (TimeoutException) { inputFault = true; }
+            catch (Exception exception) when (exception is System.IO.IOException || exception is InvalidOperationException)
+            {
+                inputFault = true;
+                running = false;
+            }
+        }
     }
 
     void Update()
     {
-        if (!isPlaying)
+        if (!isPlaying) return;
+        double now = Clock - runClockOrigin;
+        double songEnd = chartOrigin + songPlayback.length;
+        if (inputFault)
         {
-            return;
+            inputFault = false;
+            while (samples.TryDequeue(out _)) { }
+            for (int i = 0; i < 4; i++) MarkInputUnavailable(i, Math.Min(now, songEnd));
         }
-
-        if (noteSpawner.ChartTimeSeconds >= songPlayback.length)
+        if (useKeyboard)
         {
-            ReturnToHome();
-            return;
+            var keyboard = Keyboard.current;
+            if (keyboard != null)
+            {
+                bool[] keys = { keyboard.aKey.isPressed, keyboard.sKey.isPressed,
+                    keyboard.dKey.isPressed, keyboard.fKey.isPressed };
+                for (int i = 0; i < 4; i++) SampleInput(i, Math.Min(now, songEnd), keys[i] ? 1 : 0);
+            }
+            else for (int i = 0; i < 4; i++) MarkInputUnavailable(i, Math.Min(now, songEnd));
         }
-
-        if (Keyboard.current == null)
+        else
         {
-            return;
+            while (samples.TryDequeue(out SensorFrame frame))
+            {
+                double time = frame.Time - runClockOrigin;
+                lastSensorTime = time;
+                for (int i = 0; i < 4; i++) SampleInput(i, time, frame.Values[i]);
+            }
+            if (now - lastSensorTime > 0.5)
+                for (int i = 0; i < 4; i++) MarkInputUnavailable(i, Math.Min(now, songEnd));
         }
-
-        // change when implementing the sensors
-        if (Keyboard.current.aKey.wasPressedThisFrame)
-        {
-            CheckLane(0);
-        }
-        if (Keyboard.current.sKey.wasPressedThisFrame)
-        {
-            CheckLane(1);
-        }
-        if (Keyboard.current.dKey.wasPressedThisFrame)
-        {
-            CheckLane(2);
-        }
-        if (Keyboard.current.fKey.wasPressedThisFrame)
-        {
-            CheckLane(3);
-        }
-        if (Keyboard.current.gKey.wasPressedThisFrame)
-        {
-            CheckLane(4);
-        }
+        // Drain timestamped samples before expiring notes or completing the song.
+        gameplaySession.Advance(Math.Min(now, songEnd));
+        if (now >= songEnd) ReturnToHome();
     }
 
-    void CheckLane(int lane)
+    private void OnJudged(GameplayNote note, string result)
     {
-        var notes = FindObjectsByType<Note>();
-
-        Note closestNote = null;
-        float closestDistance = float.MaxValue;
-
-        for (int i = 0; i < notes.Length; i++)
-        {
-            if (notes[i].GetLane() != lane)
-            {
-                continue;
-            }
-
-            float distance = notes[i].GetDistanceToTarget();
-
-            if (distance < closestDistance)
-            {
-                closestDistance = distance;
-                closestNote = notes[i];
-            }
-        }
-
-        if (closestNote == null)
-        {
-            return;
-        }
-
-        string result = closestNote.CheckHit();
+        if (result != "Miss") noteSpawner.RegisterHit(note.Id);
         ShowResult(result);
+    }
+
+    private void OnInputEdge(int lane, bool pressed, double time, long pressId)
+    {
+        if (!pressed) noteSpawner.ReleaseStrengthMeters(lane);
+    }
+
+    private void OnForceSampled(int lane, double force)
+    {
+        noteSpawner.UpdateStrengthMeters(lane, force, gameplaySession.Session.target_force);
+    }
+
+    private void SampleInput(int lane, double time, double reading)
+    {
+        gameplaySession.Sample(lane, time, reading);
+        if (!gameplaySession.IsAvailable(lane)) noteSpawner.ReleaseStrengthMeters(lane);
+    }
+
+    private void MarkInputUnavailable(int lane, double time)
+    {
+        gameplaySession.Unavailable(lane, time);
+        if (!gameplaySession.IsAvailable(lane)) noteSpawner.ReleaseStrengthMeters(lane);
     }
 
     void ShowResult(string result)
@@ -201,6 +257,23 @@ public class GameManager : MonoBehaviour
             return;
         }
 
+        while (samples.TryDequeue(out _)) { }
+        inputFault = false;
+        runClockOrigin = Clock;
+        lastSensorTime = 0;
+        chartOrigin = scheduledChartZeroDspTime - AudioSettings.dspTime;
+        var chart = new List<GameplayNote>();
+        int noteId = 0;
+        foreach (Note.NoteData note in songNoteQueue)
+            chart.Add(new GameplayNote { Id = noteId++, Lane = note.lane,
+                Start = chartOrigin + note.startTimeMs / 1000.0,
+                End = chartOrigin + (note.startTimeMs + (double)note.durationMs) / 1000.0 });
+        gameplaySession = new GameplaySession(DataManager.CreateMockSession(), chart, 4,
+            DataManager.difficultySpeed);
+        gameplaySession.Judged += OnJudged;
+        gameplaySession.InputEdge += OnInputEdge;
+        gameplaySession.ForceSampled += OnForceSampled;
+
         songAudioSource.Stop();
         songAudioSource.clip = songPlayback;
         songAudioSource.PlayScheduled(scheduledChartZeroDspTime);
@@ -216,10 +289,51 @@ public class GameManager : MonoBehaviour
 
     void ReturnToHome()
     {
+        FinishAnalytics(true);
         isPlaying = false;
         songAudioSource.Stop();
         noteSpawner.StopSpawning();
         resultText.gameObject.SetActive(false);
         homeMenu.SetActive(true);
+    }
+
+    private void FinishAnalytics(bool finished)
+    {
+        if (gameplaySession == null) return;
+        double elapsed = Clock - runClockOrigin;
+        double end = Math.Min(elapsed, chartOrigin + songPlayback.length);
+        double completion = finished ? 100 : Math.Max(0, elapsed - chartOrigin) / songPlayback.length * 100;
+        // Keep normal completion callbacks connected so final-window misses reach
+        // the results screen. Teardown must avoid callbacks into destroyed UI.
+        if (!finished) gameplaySession.Judged -= OnJudged;
+        gameplaySession.End(end, completion, noteSpawner.SpawnedCount, finished);
+        gameplaySession.Judged -= OnJudged;
+        gameplaySession.InputEdge -= OnInputEdge;
+        gameplaySession.ForceSampled -= OnForceSampled;
+        LogRecord("Session", gameplaySession.Session);
+        foreach (ShortPressRecord record in gameplaySession.ShortPresses)
+            LogRecord("ShortPress", record);
+        foreach (LongPressRecord record in gameplaySession.LongPresses)
+            LogRecord("LongPress", record);
+        gameplaySession = null;
+    }
+
+    private static void LogRecord(string kind, object record)
+    {
+        string json = JsonUtility.ToJson(record, true);
+        // Keep large force traces readable despite console message length limits.
+        const int chunkSize = 10000;
+        int parts = (json.Length + chunkSize - 1) / chunkSize;
+        for (int part = 0; part < parts; part++)
+            Debug.Log($"Analytics {kind} [{part + 1}/{parts}]: " +
+                json.Substring(part * chunkSize, Math.Min(chunkSize, json.Length - part * chunkSize)));
+    }
+
+    void OnDestroy()
+    {
+        if (isPlaying) FinishAnalytics(false);
+        running = false;
+        serialThread?.Join(1000);
+        serialPort?.Dispose();
     }
 }
