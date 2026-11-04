@@ -1,4 +1,5 @@
 using UnityEngine;
+using System.Collections.Generic;
 
 public class DataManager : MonoBehaviour
 {
@@ -6,6 +7,8 @@ public class DataManager : MonoBehaviour
     public static string difficulty;
     public static float difficultySpeed;
     public static float userMaxPinchStrengthLbs;
+    public static readonly List<Epmr.Gameplay.GameplaySession> Sessions =
+        new List<Epmr.Gameplay.GameplaySession>();
 
     // Mock configuration only; one song attempt is one analytics session.
     public const double PressThreshold = Epmr.Gameplay.GameplaySession.PressThreshold;

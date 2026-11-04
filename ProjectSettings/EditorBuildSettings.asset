@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/Scenes/Menu.unity
+    guid: 5a9500e67251947e8b96469c64e83496
+  - enabled: 1
     path: Assets/Scenes/SongFetcher.unity
     guid: aba4f0c3374994773a44d35065af7c3d
   - enabled: 1
