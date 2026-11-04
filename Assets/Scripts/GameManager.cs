@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 using TMPro;
 using UnityEngine.UI;
 using System.IO.Ports;
@@ -70,6 +71,7 @@ public class GameManager : MonoBehaviour
             useKeyboard = true;
             Debug.LogWarning($"Sensor unavailable ({exception.Message}). Using A/S/D/F keyboard input.", this);
         }
+        StartGame();
     }
 
     private void SerialMonitor()
@@ -133,7 +135,7 @@ public class GameManager : MonoBehaviour
         }
         // Drain timestamped samples before expiring notes or completing the song.
         gameplaySession.Advance(Math.Min(now, songEnd));
-        if (now >= songEnd) ReturnToHome();
+        if (now >= songEnd) ReturnToSongSelector();
     }
 
     private void OnJudged(GameplayNote note, string result)
@@ -207,21 +209,30 @@ public class GameManager : MonoBehaviour
         scoreText = CreateMenuText("Results", "", 26, Vector2.zero, new Vector2(560, 130));
         UpdateScoreDisplay();
 
-        GameObject buttonObject = new GameObject("PlayButton", typeof(RectTransform), typeof(Image), typeof(Button));
+        Button nextButton = CreateMenuButton("NextButton", "Next Song", new Vector2(-125, -130));
+        nextButton.onClick.AddListener(() => SceneManager.LoadScene("SongSelector"));
+
+        Button finishButton = CreateMenuButton("FinishButton", "Finish Session", new Vector2(125, -130));
+        finishButton.onClick.AddListener(FinishSession);
+    }
+
+    private Button CreateMenuButton(string objectName, string label, Vector2 position)
+    {
+        GameObject buttonObject = new GameObject(objectName, typeof(RectTransform), typeof(Image), typeof(Button));
         buttonObject.transform.SetParent(homeMenu.transform, false);
         RectTransform buttonRect = buttonObject.GetComponent<RectTransform>();
         buttonRect.anchorMin = new Vector2(0.5f, 0.5f);
         buttonRect.anchorMax = new Vector2(0.5f, 0.5f);
-        buttonRect.anchoredPosition = new Vector2(0, -130);
+        buttonRect.anchoredPosition = position;
         buttonRect.sizeDelta = new Vector2(220, 64);
 
         Image buttonImage = buttonObject.GetComponent<Image>();
         buttonImage.color = new Color(0.12f, 0.62f, 0.58f, 1f);
-        Button playButton = buttonObject.GetComponent<Button>();
-        playButton.targetGraphic = buttonImage;
-        playButton.onClick.AddListener(StartGame);
+        Button button = buttonObject.GetComponent<Button>();
+        button.targetGraphic = buttonImage;
 
-        CreateMenuText("PlayLabel", "PLAY", 24, Vector2.zero, new Vector2(220, 64), buttonObject.transform);
+        CreateMenuText(objectName + "Label", label, 24, Vector2.zero, new Vector2(220, 64), buttonObject.transform);
+        return button;
     }
 
     TextMeshProUGUI CreateMenuText(string objectName, string value, float fontSize, Vector2 position, Vector2 size, Transform parent = null)
@@ -287,7 +298,7 @@ public class GameManager : MonoBehaviour
         homeMenu.SetActive(false);
     }
 
-    void ReturnToHome()
+    void ReturnToSongSelector()
     {
         FinishAnalytics(true);
         isPlaying = false;
@@ -310,12 +321,23 @@ public class GameManager : MonoBehaviour
         gameplaySession.Judged -= OnJudged;
         gameplaySession.InputEdge -= OnInputEdge;
         gameplaySession.ForceSampled -= OnForceSampled;
-        LogRecord("Session", gameplaySession.Session);
-        foreach (ShortPressRecord record in gameplaySession.ShortPresses)
-            LogRecord("ShortPress", record);
-        foreach (LongPressRecord record in gameplaySession.LongPresses)
-            LogRecord("LongPress", record);
+        DataManager.Sessions.Add(gameplaySession);
         gameplaySession = null;
+    }
+
+    private void FinishSession()
+    {
+        for (int i = 0; i < DataManager.Sessions.Count; i++)
+        {
+            GameplaySession run = DataManager.Sessions[i];
+            string prefix = $"Run {i + 1} ";
+            LogRecord(prefix + "Session", run.Session);
+            foreach (ShortPressRecord record in run.ShortPresses)
+                LogRecord(prefix + "ShortPress", record);
+            foreach (LongPressRecord record in run.LongPresses)
+                LogRecord(prefix + "LongPress", record);
+        }
+        SceneManager.LoadScene("Menu");
     }
 
     private static void LogRecord(string kind, object record)
