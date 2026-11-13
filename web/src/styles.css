@@ -43,3 +43,53 @@ dt { font-weight: bold; }
 dd { margin: 8px 0 0; overflow-wrap: anywhere; }
 .name-row, .levels > div { margin-top: 24px; }
 [hidden] { display: none !important; }
+
+#dashboard {
+  margin-top: 36px;
+}
+
+#dashboard h2 {
+  margin-bottom: 28px;
+}
+
+#dashboard h3 {
+  margin-top: 32px;
+  margin-bottom: 12px;
+}
+
+.chart {
+  width: 100%;
+  overflow-x: auto;
+  margin-bottom: 32px;
+}
+
+.progress-chart {
+  display: block;
+  width: 100%;
+  min-width: 320px;
+  height: auto;
+}
+
+.chart-gridline {
+  stroke: #ddd;
+  stroke-width: 1;
+}
+
+.chart-label {
+  fill: #555;
+  font-size: 12px;
+}
+
+.chart-line {
+  fill: none;
+  stroke: #3978bd;
+  stroke-width: 3;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.chart-point {
+  fill: #3978bd;
+  stroke: white;
+  stroke-width: 2;
+}

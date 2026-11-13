@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { config } from './config.js';
 import './styles.css';
 
+const svgNamespace = 'http://www.w3.org/2000/svg';
 const client = createClient(config.url, config.publishableKey);
 const byId = (id) => document.getElementById(id);
 const form = byId('login-form');
@@ -15,6 +16,196 @@ let currentUser = null;
 let generation = 0;
 let pendingQuery = null;
 
+function renderLineChart(containerID, points, valueKey, formatValue = (value) => value.toFixed(2)) {
+  const container = byId(containerID);
+  container.replaceChildren();
+
+  if (points.length === 0) {
+    container.textContent = 'No session data available yet.';
+    return;
+  }
+
+  const width = 720;
+  const height = 300;
+  const margin = { top: 20, right: 25, bottom: 55, left: 65 };
+  const chartWidth = width - margin.left - margin.right;
+  const chartHeight = height - margin.top - margin.bottom;
+
+  const values = points.map((point) => point[valueKey]);
+  let minVal = Math.min(...values);
+  let maxVal = Math.max(...values);
+
+  //add some space around so the line doesn't touch the edge
+  if (minVal === maxVal) {
+    minVal -= 1;
+    maxVal += 1;
+  } else {
+    const padding = (maxVal - minVal) * 0.15;
+    minVal -= padding;
+    maxVal += padding;
+  }
+
+  const x = (index) => margin.left + (points.length === 1 ? chartWidth / 2 : index * chartWidth / (points.length - 1));
+  const y = (value) => margin.top + chartHeight - ((value - minVal) / (maxVal - minVal)) * chartHeight;
+  const svg = document.createElementNS(svgNamespace, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', `${containerID} line graph`);
+  svg.setAttribute('class', 'progress-chart');
+
+  function addElement(tag, attributes, textContent) {
+    const element = document.createElementNS(svgNamespace, tag);
+    for (const [name, value] of Object.entries(attributes)) {
+      element.setAttribute(name, value);
+    }
+
+    if (textContent !== undefined) {
+      element.textContent = textContent;
+    }
+
+    svg.appendChild(element);
+    return element;
+  }
+
+  //horizontal grid lines and y-axis labels
+  for (let i = 0; i <= 4; i += 1) {
+    const value = maxVal - (i / 4) * (maxVal - minVal);
+    const position = margin.top + (i / 4) + chartHeight;
+
+    addElement('line', {
+      x1: margin.left,
+      y1: position,
+      x2: width - margin.right,
+      y2: position,
+      class: 'chart-gridline',
+    });
+
+    addElement('text', {
+      x: margin.left - 10,
+      y: position + 4,
+      'text-anchor': 'end',
+      class: 'chart-label',
+    }, formatValue(value));
+  }
+
+  //x-axis labels of session dates
+  points.forEach((point, index) => {
+    addElement('text', {
+      x: x(index),
+      y: height - 20,
+      'text-anchor': 'middle',
+      class: 'chart-label',
+    }, new Date(point.datetime).toLocaleDateString(undefined, {
+      month: 'short',
+      day: 'numeric',
+    }));
+  });
+
+  //connect the session averages
+  const linePoints = points.map((point, index) => `${x(index)},${y(point[valueKey])}`).join(' ');
+  addElement('polyline', {
+    points:linePoints,
+    class: 'chart-line',
+  });
+
+  //draw a circle for each session
+  points.forEach((point, index) => {
+    addElement('circle', {
+      cx: x(index),
+      cy: y(point[valueKey]),
+      r: 5,
+      class: 'chart-point',
+    });
+  });
+
+  container.appendChild(svg);
+}
+
+async function loadProgress(userID, controller, requestGeneration) {
+  //get only current patient sessions
+  const { data: sessions, error: sessionError } = await client
+    .from('Session')
+    .select('sessionID,datetime')
+    .eq('userID', userID)
+    .order('datetime', { ascending: true })
+    .abortSignal(controller.signal);
+
+  if (requestGeneration !== generation) return;
+  if (sessionError) throw sessionError;
+  if (!sessions || sessions.length === 0) {
+    renderLineChart('accuracy-chart', [], 'accuracy');
+    renderLineChart('strength-chart', [], 'strength');
+    byId('dashboard').hidden = false;
+    return;
+  }
+
+  const sessionIDs = sessions.map((session) => session.sessionID);
+
+  //get short press accuracy
+  const { data: shortPresses, error: shortPressError } = await client
+    .from('ShortPress')
+    .select('sessionID,accuracy')
+    .eq('userID', userID)
+    .in('sessionID', sessionIDs)
+    .abortSignal(controller.signal);
+
+  if (requestGeneration !== generation) return;
+  if (shortPressError) throw shortPressError;
+
+  //get long press force measurements
+  const { data: longPresses, error: longPressError } = await client
+    .from('LongPress')
+    .select('sessionID,avgForce')
+    .eq('userID', userID)
+    .in('sessionID', sessionIDs)
+    .abortSignal(controller.signal);
+
+  if (requestGeneration !== generation) return;
+  if (longPressError) throw longPressError;
+
+  console.log('Sessions:', sessions);
+  console.log('ShortPress records:', shortPresses);
+  console.log('LongPress records:', longPresses);
+
+  //calculate averages
+  const accuracyPoints = sessions.map((session) => {
+    const measurements = shortPresses.filter(
+      (press) => press.sessionID === session.sessionID && press.accuracy !== null
+    );
+
+    const average = measurements.length
+      ? measurements.reduce((sum, press) => sum + Number(press.accuracy), 0) / measurements.length
+      : null;
+
+    return {
+      datetime: session.datetime,
+      accuracy: average,
+    };
+  }).filter((point) => point.accuracy !== null);
+
+  const strengthPoints = sessions.map((session) => {
+    const measurements = longPresses.filter(
+      (press) => press.sessionID === session.sessionID && press.avgForce !== null
+    );
+
+    const average = measurements.length
+      ? measurements.reduce((sum, press) => sum + Number(press.avgForce), 0) / measurements.length
+      : null;
+
+    return {
+      datetime: session.datetime,
+      strength: average,
+    };
+  }).filter((point) => point.strength !== null);
+
+  console.log('Accuracy chart points:', accuracyPoints);
+  console.log('Strength chart points:', strengthPoints);
+
+  renderLineChart('accuracy-chart', accuracyPoints, 'accuracy', (value) => `${value.toFixed(1)}%`);
+  renderLineChart('strength-chart', strengthPoints, 'strength');
+  byId('dashboard').hidden = false;
+}
+
 function showError(message = '') {
   byId('error').textContent = message;
   byId('error').hidden = !message;
@@ -22,7 +213,9 @@ function showError(message = '') {
 
 function clearProfile() {
   profile.hidden = true;
+  byId('dashboard').hidden = true;
   for (const id of ['profile-name', 'speed-level', 'strength-level']) byId(id).textContent = '';
+
 }
 
 function displaySession(session) {
@@ -65,17 +258,23 @@ async function loadProfile() {
     // User is the existing case-sensitive table. Never select passwords or other users.
     // Database RLS must independently enforce this email ownership (see supabase-access.sql).
     const { data, error } = await client.from('User')
-      .select('name,speed_level,strength_level')
+      .select('userID,name,speed_level,strength_level')
       .eq('email', user.email)
       .abortSignal(controller.signal)
       .maybeSingle();
     if (requestGeneration !== generation) return;
-    if (error) throw new Error('Your profile could not be loaded. Try again or contact your project administrator.');
+    if (error) {
+      console.error('Profile query error:', error);
+      throw error;
+    }
     if (!data) throw new Error('No profile is linked to this account. Please contact your project administrator.');
     byId('profile-name').textContent = data.name ?? 'Not set';
     byId('speed-level').textContent = data.speed_level ?? 'Not set';
     byId('strength-level').textContent = data.strength_level ?? 'Not set';
     profile.hidden = false;
+    byId('status').textContent = 'Loading your progress...';
+    await loadProgress(data.userID, controller, requestGeneration);
+    if (requestGeneration !== generation) return;
     byId('status').textContent = '';
   } catch (error) {
     if (requestGeneration !== generation) return;
