@@ -59,4 +59,8 @@ public class DataManager : MonoBehaviour
             Instance = null;
         }
     }
+    private bool doSignIn(string username, string password)
+    {
+        return true;
+    }
 }
