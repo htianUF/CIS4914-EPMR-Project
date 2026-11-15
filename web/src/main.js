@@ -70,7 +70,7 @@ function renderLineChart(containerID, points, valueKey, formatValue = (value) =>
   //horizontal grid lines and y-axis labels
   for (let i = 0; i <= 4; i += 1) {
     const value = maxVal - (i / 4) * (maxVal - minVal);
-    const position = margin.top + (i / 4) + chartHeight;
+    const position = margin.top + (i / 4) * chartHeight;
 
     addElement('line', {
       x1: margin.left,
