@@ -32,17 +32,41 @@ function renderLineChart(containerID, points, valueKey, formatValue = (value) =>
   const chartHeight = height - margin.top - margin.bottom;
 
   const values = points.map((point) => point[valueKey]);
-  let minVal = Math.min(...values);
-  let maxVal = Math.max(...values);
+  const dataMin = Math.min(...values);
+  const dataMax = Math.max(...values);
 
-  //add some space around so the line doesn't touch the edge
+  // Handle sessions where every value is the same.
+  let minVal = dataMin;
+  let maxVal = dataMax;
+
   if (minVal === maxVal) {
     minVal -= 1;
     maxVal += 1;
+  }
+
+  // Choose a clean interval for the Y-axis.
+  const roughStep = (maxVal - minVal) / 4;
+  const magnitude = Math.pow(10, Math.floor(Math.log10(roughStep)));
+  const normalizedStep = roughStep / magnitude;
+
+  let tickStep;
+
+  if (normalizedStep <= 1) {
+    tickStep = magnitude;
+  } else if (normalizedStep <= 2) {
+    tickStep = 2 * magnitude;
+  } else if (normalizedStep <= 5) {
+    tickStep = 5 * magnitude;
   } else {
-    const padding = (maxVal - minVal) * 0.15;
-    minVal -= padding;
-    maxVal += padding;
+    tickStep = 10 * magnitude;
+  }
+
+  minVal = Math.floor(minVal / tickStep) * tickStep;
+  maxVal = Math.ceil(maxVal / tickStep) * tickStep;
+
+  if (minVal === maxVal) {
+    minVal -= tickStep;
+    maxVal += tickStep;
   }
 
   const x = (index) => margin.left + (points.length === 1 ? chartWidth / 2 : index * chartWidth / (points.length - 1));
@@ -68,9 +92,11 @@ function renderLineChart(containerID, points, valueKey, formatValue = (value) =>
   }
 
   //horizontal grid lines and y-axis labels
-  for (let i = 0; i <= 4; i += 1) {
-    const value = maxVal - (i / 4) * (maxVal - minVal);
-    const position = margin.top + (i / 4) * chartHeight;
+  const tickCount = Math.round((maxVal - minVal) / tickStep);
+
+  for (let i = 0; i <= tickCount; i += 1) {
+    const value = maxVal - i * tickStep;
+    const position = y(value);
 
     addElement('line', {
       x1: margin.left,
@@ -133,6 +159,7 @@ async function loadProgress(userID, controller, requestGeneration) {
   if (requestGeneration !== generation) return;
   if (sessionError) throw sessionError;
   if (!sessions || sessions.length === 0) {
+    byId('session-count').textContent = '0';
     renderLineChart('accuracy-chart', [], 'accuracy');
     renderLineChart('strength-chart', [], 'strength');
     byId('dashboard').hidden = false;
@@ -162,10 +189,6 @@ async function loadProgress(userID, controller, requestGeneration) {
 
   if (requestGeneration !== generation) return;
   if (longPressError) throw longPressError;
-
-  console.log('Sessions:', sessions);
-  console.log('ShortPress records:', shortPresses);
-  console.log('LongPress records:', longPresses);
 
   //calculate averages
   const accuracyPoints = sessions.map((session) => {
@@ -198,11 +221,9 @@ async function loadProgress(userID, controller, requestGeneration) {
     };
   }).filter((point) => point.strength !== null);
 
-  console.log('Accuracy chart points:', accuracyPoints);
-  console.log('Strength chart points:', strengthPoints);
-
   renderLineChart('accuracy-chart', accuracyPoints, 'accuracy', (value) => `${value.toFixed(1)}%`);
   renderLineChart('strength-chart', strengthPoints, 'strength');
+  byId('session-count').textContent = sessions.length;
   byId('dashboard').hidden = false;
 }
 

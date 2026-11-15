@@ -1,15 +1,42 @@
+/* Global Styles */
 :root {
   font-family: Arial, sans-serif;
   color: #000;
   background: #fff;
   color-scheme: light;
 }
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+[hidden] {
+  display: none !important;
+}
 
-* { box-sizing: border-box; }
-body { margin: 0; }
-.shell { width: min(100% - 32px, 400px); margin: 48px auto; }
-h1 { margin: 0 0 32px; font-size: 26px; line-height: 1.3; }
-label { display: block; margin: 20px 0 8px; }
+
+/* Main Layout and Headings */
+.shell {
+  width: min(100% - 48px, 1100px);
+  margin: 40px auto;
+}
+h1 {
+  margin: 0 0 32px;
+  font-size: 26px;
+  line-height: 1.3;
+}
+#page-title {
+  text-align: center;
+  margin-bottom: 36px;
+}
+
+
+/* General Form Elements */
+label {
+  display: block;
+  margin: 20px 0 8px;
+}
 input {
   display: block;
   width: 100%;
@@ -32,37 +59,183 @@ button {
   font: inherit;
   cursor: pointer;
 }
-button.secondary { background: #fff; color: #000; }
-button:disabled { border-style: dashed; cursor: wait; }
-input:focus-visible, button:focus-visible { outline: 2px solid #000; outline-offset: 3px; }
-#status, .error { line-height: 1.5; }
-#status:empty { display: none; }
-.error { padding: 10px; border: 1px solid #000; overflow-wrap: anywhere; }
-dl { margin: 0; }
-dt { font-weight: bold; }
-dd { margin: 8px 0 0; overflow-wrap: anywhere; }
-.name-row, .levels > div { margin-top: 24px; }
-[hidden] { display: none !important; }
-
-#dashboard {
-  margin-top: 36px;
+button.secondary {
+  background: #fff;
+  color: #000;
+}
+button:disabled {
+  border-style: dashed;
+  cursor: wait;
+}
+input:focus-visible,
+button:focus-visible {
+  outline: 2px solid #000;
+  outline-offset: 3px;
 }
 
+
+/* Login Screen */
+#login-form {
+  width: min(100%, 440px);
+  margin: 0 auto;
+  padding: 32px;
+  background: #f1f5fa;
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+}
+#login-form label {
+  margin: 18px 0 8px;
+  font-weight: 600;
+}
+#login-form input {
+  padding: 13px 14px;
+  border: 1px solid #d1dbe8;
+  border-radius: 8px;
+  background: #fff;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+#login-form input:focus {
+  outline: none;
+  border-color: #3978bd;
+  box-shadow: 0 0 0 3px rgba(57, 120, 189, 0.15);
+}
+#login-form button {
+  padding: 13px;
+  border: 1px solid #3978bd;
+  border-radius: 8px;
+  background: #3978bd;
+  font-weight: 600;
+  transition: background 0.2s;
+}
+#login-form button:hover {
+  background: #2d639d;
+}
+#login-form button.secondary {
+  background: #fff;
+  color: #3978bd;
+}
+#login-form button.secondary:hover {
+  background: #e7eff8;
+}
+
+
+/* Status Messages and Errors */
+#status,
+.error {
+  line-height: 1.5;
+}
+#status {
+  text-align: center;
+  margin: 24px auto;
+}
+#status:empty {
+  display: none;
+}
+.error {
+  padding: 10px;
+  border: 1px solid #000;
+  overflow-wrap: anywhere;
+}
+
+
+/* Profile Information */
+#profile {
+  padding: 20px 24px;
+  background: #f8fafc;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+}
+dl {
+  margin: 0;
+}
+dt {
+  font-weight: bold;
+}
+dd {
+  margin: 8px 0 0;
+  overflow-wrap: anywhere;
+}
+.name-row,
+.levels > div {
+  margin-top: 24px;
+}
+#profile .name-row,
+#profile .levels > div {
+  margin-top: 16px;
+}
+#profile .name-row:first-child {
+  margin-top: 0;
+}
+
+
+/* Dashboard Layout */
+#dashboard {
+  margin-top: 40px;
+}
+.dashboard-heading {
+  margin-bottom: 28px;
+}
 #dashboard h2 {
   margin-bottom: 28px;
 }
-
+.dashboard-heading h2 {
+  margin-bottom: 8px;
+}
 #dashboard h3 {
   margin-top: 32px;
   margin-bottom: 12px;
 }
+.dashboard-heading p,
+.chart-description {
+  color: #666;
+  line-height: 1.5;
+}
 
+
+/* Session Summary */
+.session-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 20px 24px;
+  margin-bottom: 36px;
+  background: #f1f5fa;
+  border-radius: 12px;
+}
+.summary-number {
+  font-size: 32px;
+  font-weight: bold;
+  color: #3978bd;
+}
+.summary-label {
+  margin-top: 4px;
+  color: #555;
+  font-size: 14px;
+}
+
+
+/* Progress Chart Sections */
+.chart-section {
+  padding: 20px;
+  margin-bottom: 28px;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+}
+.chart-section h3 {
+  margin-top: 0;
+  margin-bottom: 6px;
+}
+.chart-description {
+  margin-top: 0;
+  margin-bottom: 18px;
+  font-size: 14px;
+}
 .chart {
   width: 100%;
   overflow-x: auto;
-  margin-bottom: 32px;
+  margin-bottom: 8px;
 }
-
 .progress-chart {
   display: block;
   width: 100%;
@@ -70,16 +243,16 @@ dd { margin: 8px 0 0; overflow-wrap: anywhere; }
   height: auto;
 }
 
+
+/* Chart Appearance */
 .chart-gridline {
   stroke: #ddd;
   stroke-width: 1;
 }
-
 .chart-label {
   fill: #555;
-  font-size: 12px;
+  font-size: 11px;
 }
-
 .chart-line {
   fill: none;
   stroke: #3978bd;
@@ -87,9 +260,33 @@ dd { margin: 8px 0 0; overflow-wrap: anywhere; }
   stroke-linejoin: round;
   stroke-linecap: round;
 }
-
 .chart-point {
   fill: #3978bd;
   stroke: white;
   stroke-width: 2;
+}
+
+
+/* Responsive Styles */
+@media (max-width: 600px) {
+  #login-form {
+    padding: 22px;
+  }
+  .chart-section {
+    padding: 12px;
+  }
+  .session-summary {
+    padding: 16px;
+  }
+}
+#logout {
+  border: 1px solid #3978bd;
+  border-radius: 8px;
+  background: #3978bd;
+  color: #fff;
+  font-weight: 600;
+  transition: background 0.2s;
+}
+#logout:hover {
+  background: #2d639d;
 }
