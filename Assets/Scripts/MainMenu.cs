@@ -18,6 +18,11 @@ public class MainMenu : MonoBehaviour
 
     void Awake()
     {
+        signInButton.onClick.AddListener(OpenSignInForm);
+        startButton.onClick.AddListener(StartSession);
+        submitFormButton.onClick.AddListener(SubmitSignIn);
+        cancelFormButton.onClick.AddListener(CloseSignInForm);
+
         startButton.gameObject.SetActive(false);
         signInForm.gameObject.SetActive(false);
         errText.gameObject.SetActive(false);
