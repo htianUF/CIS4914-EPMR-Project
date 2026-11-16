@@ -4,11 +4,15 @@ using Supabase;
 using Supabase.Gotrue.Exceptions;
 using System;
 using System.Threading.Tasks;
+using Epmr.Gameplay;
+using FunctionsException = Supabase.Functions.Exceptions.FunctionsException;
 
 public class DataManager : MonoBehaviour
 {
-    private static string SUPABASE_URL = "https://euuovtonzvkqdvdsfuww.supabase.co";
-    private static string SUPABASE_PUBLISHABLE_KEY = "sb_publishable_aIQiEhx2iwXL_uzW5yOB3Q_3tGU9TAB";
+    private static readonly string SUPABASE_URL =
+        Environment.GetEnvironmentVariable("EPMR_SUPABASE_URL") ?? "http://127.0.0.1:54321";
+    private static readonly string SUPABASE_PUBLISHABLE_KEY =
+        Environment.GetEnvironmentVariable("EPMR_SUPABASE_PUBLISHABLE_KEY") ?? "sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH";
     private static SupabaseOptions options = new SupabaseOptions
     {
         AutoRefreshToken = true,
@@ -32,25 +36,77 @@ public class DataManager : MonoBehaviour
     public static readonly List<Epmr.Gameplay.GameplaySession> Sessions =
         new List<Epmr.Gameplay.GameplaySession>();
 
-    // Mock configuration only; one song attempt is one analytics session.
-    public const double PressThreshold = Epmr.Gameplay.GameplaySession.PressThreshold;
-    public const double ReleaseThreshold = Epmr.Gameplay.GameplaySession.ReleaseThreshold;
-    public const string MockSessionId = "mock-song-session";
-    public const string MockUserId = "mock-user";
-    public const string MockPlaylistId = "mock-playlist";
-    public const int MockSpeedLevel = 1;
-    public const int MockStrengthLevel = 1;
-    public const double MockTargetForce = 23.45;
+    public static int speedLevel = 1;
+    public static int strengthLevel = 1;
+    public static double targetForceLbs = 23.45;
+    public const double PressThreshold = GameplaySession.PressThreshold;
+    public const double ReleaseThreshold = GameplaySession.ReleaseThreshold;
+    public static bool IsSignedIn => !string.IsNullOrEmpty(supabase.Auth.CurrentSession?.AccessToken)
+        && supabase.Auth.CurrentUser != null;
+    public static bool IsUploadingAnalytics { get; private set; }
 
-    public static Epmr.Gameplay.SessionRecord CreateMockSession()
+    public static SessionRecord CreateSession(DateTime startedAtUtc)
     {
-        return new Epmr.Gameplay.SessionRecord {
-            session_id = MockSessionId, user_id = MockUserId, playlist_id = MockPlaylistId,
-            speed_level = MockSpeedLevel, strength_level = MockStrengthLevel,
-            unit = "lbs", target_force = MockTargetForce,
-            datetime = System.DateTime.UtcNow.ToString("O"),
-            created_at = System.DateTime.UtcNow.ToString("O")
+        return new SessionRecord {
+            session_id = Guid.NewGuid().ToString(),
+            user_id = supabase.Auth.CurrentUser?.Id,
+            // supabase edge function will resolve the user's active composite playlist key, so no need to set it
+            playlist_id = null,
+            speed_level = speedLevel, strength_level = strengthLevel,
+            unit = "lbs", target_force = targetForceLbs,
+            datetime = startedAtUtc.ToUniversalTime().ToString("O"),
+            created_at = startedAtUtc.ToUniversalTime().ToString("O")
         };
+    }
+
+    // Returns a user-facing error on failure; null means the batch was saved.
+    public static async Task<string> UploadAnalytics()
+    {
+        if (IsUploadingAnalytics) return "An analytics upload is already in progress.";
+        if (!IsSignedIn) return "Sign in to upload your session data.";  // the user shouldn't be able to reach this
+
+        IsUploadingAnalytics = true;
+        try
+        {
+            var batch = new List<GameplaySession>(Sessions);
+            var songRuns = AnalyticsUpload.Prepare(batch, supabase.Auth.CurrentUser.Id);
+            var request = new Supabase.Functions.Client.InvokeFunctionOptions {
+                Body = new Dictionary<string, object> { { "song_runs", songRuns } },
+                Headers = new Dictionary<string, string> { { "apikey", SUPABASE_PUBLISHABLE_KEY } }
+            };
+            // Read the current token at shipping time; AutoRefreshToken maintains it.
+            string receipt = await supabase.Functions.Invoke("upload-analytics",
+                token: supabase.Auth.CurrentSession.AccessToken, options: request);
+
+            if (!AnalyticsUpload.ReceiptMatches(receipt, songRuns))
+                return "Upload could not be confirmed. Your song runs are still available. Select \"Finish Session\" again to retry.";
+
+            // Only remove the uploaded snapshot, preserving any newer song runs.
+            foreach (GameplaySession run in batch) Sessions.Remove(run);
+            return null;
+        }
+        catch (ArgumentException exception)
+        {
+            return exception.Message;
+        }
+        catch (FunctionsException exception)
+        {
+            Debug.LogWarning($"Analytics upload failed (HTTP {exception.StatusCode}): {exception.Content}");
+            if (exception.StatusCode == 401)
+                return "Your sign-in expired. Sign in again before uploading.";
+            if (exception.StatusCode == 409)
+                return "Your profile needs exactly one active playlist before uploading.";
+            return "Analytics could not be uploaded. Your song runs are still available. Select \"Finish Session\" again to retry.";
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning($"Analytics upload failed ({exception.GetType().Name}).");
+            return "Upload could not be confirmed. Your song runs are still available. Select \"Finish Session\" again to retry.";
+        }
+        finally
+        {
+            IsUploadingAnalytics = false;
+        }
     }
 
     void Awake()

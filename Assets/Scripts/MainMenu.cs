@@ -5,6 +5,7 @@ using UnityEngine.SceneManagement;
 
 public class MainMenu : MonoBehaviour
 {
+    [SerializeField] private Button quitButton;
     [SerializeField] private Button signInButton;
     [SerializeField] private Button startButton;
     [SerializeField] private Transform signInForm;
@@ -15,6 +16,8 @@ public class MainMenu : MonoBehaviour
     [SerializeField] private TMP_Text errText;
     [SerializeField] private TMP_Text loadingText;
     private bool isSigningIn;
+    private bool isSignInFormOpen;
+    private bool wasSignedIn;
 
     void Awake()
     {
@@ -22,18 +25,40 @@ public class MainMenu : MonoBehaviour
         startButton.onClick.AddListener(StartSession);
         submitFormButton.onClick.AddListener(SubmitSignIn);
         cancelFormButton.onClick.AddListener(CloseSignInForm);
+        quitButton.onClick.AddListener(QuitGame);
 
-        startButton.gameObject.SetActive(false);
-        signInForm.gameObject.SetActive(false);
         errText.gameObject.SetActive(false);
-        SetSigningIn(false);
+        RefreshMenu();
+    }
+
+    void Update()
+    {
+        if (DataManager.IsSignedIn != wasSignedIn) RefreshMenu();
+    }
+
+    private void RefreshMenu()
+    {
+        bool signedIn = DataManager.IsSignedIn;
+        wasSignedIn = signedIn;
+        if (signedIn) isSignInFormOpen = false;
+
+        startButton.gameObject.SetActive(signedIn);
+        startButton.interactable = !isSigningIn;
+        signInButton.gameObject.SetActive(!signedIn && !isSignInFormOpen);
+        signInForm.gameObject.SetActive(isSignInFormOpen);
+        submitFormButton.gameObject.SetActive(isSignInFormOpen && !isSigningIn);
+        cancelFormButton.gameObject.SetActive(isSignInFormOpen && !isSigningIn);
+        loadingText.gameObject.SetActive(isSignInFormOpen && isSigningIn);
+        usernameInput.interactable = !isSigningIn;
+        passwordInput.interactable = !isSigningIn;
+        if (!isSignInFormOpen) errText.gameObject.SetActive(false);
     }
 
     public void OpenSignInForm()
     {
         errText.gameObject.SetActive(false);
-        signInForm.gameObject.SetActive(true);
-        signInButton.gameObject.SetActive(false);
+        isSignInFormOpen = true;
+        RefreshMenu();
     }
 
     public void CloseSignInForm()
@@ -41,10 +66,10 @@ public class MainMenu : MonoBehaviour
         if (isSigningIn) return;
 
         errText.gameObject.SetActive(false);
-        signInForm.gameObject.SetActive(false);
+        isSignInFormOpen = false;
         usernameInput.text = string.Empty;
         passwordInput.text = string.Empty;
-        signInButton.gameObject.SetActive(true);
+        RefreshMenu();
     }
 
     public async void SubmitSignIn()
@@ -68,8 +93,6 @@ public class MainMenu : MonoBehaviour
         if (result == DataManager.SignInResult.Success)
         {
             CloseSignInForm();
-            startButton.gameObject.SetActive(true);
-            signInButton.gameObject.SetActive(false);
         }
         else
         {
@@ -83,15 +106,26 @@ public class MainMenu : MonoBehaviour
     private void SetSigningIn(bool signingIn)
     {
         isSigningIn = signingIn;
-        submitFormButton.gameObject.SetActive(!signingIn);
-        cancelFormButton.gameObject.SetActive(!signingIn);
-        loadingText.gameObject.SetActive(signingIn);
+        RefreshMenu();
     }
 
     public void StartSession()
     {
-        // TODO: validate user is signed in (comes after implementing supabase client auth)
+        if (!DataManager.IsSignedIn)
+        {
+            OpenSignInForm();
+            return;
+        }
         DataManager.Sessions.Clear();
         SceneManager.LoadScene("SongFetcher");
+    }
+
+    public void QuitGame()
+    {
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.isPlaying = false;
+#else
+        Application.Quit();
+#endif
     }
 }
