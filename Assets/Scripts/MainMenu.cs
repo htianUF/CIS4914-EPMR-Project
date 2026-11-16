@@ -22,11 +22,6 @@ public class MainMenu : MonoBehaviour
         signInForm.gameObject.SetActive(false);
         errText.gameObject.SetActive(false);
         SetSigningIn(false);
-        
-        signInButton.onClick.AddListener(OpenSignInForm);
-        startButton.onClick.AddListener(StartSession);
-        submitFormButton.onClick.AddListener(SubmitSignIn);
-        cancelFormButton.onClick.AddListener(CloseSignInForm);
     }
 
     public void OpenSignInForm()
