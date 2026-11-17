@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX one_active_playlist_per_user ON public."Playlist" ("userID") WHERE is_active = TRUE;
