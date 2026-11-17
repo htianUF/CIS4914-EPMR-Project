@@ -24,6 +24,9 @@ public class GameManager : MonoBehaviour
     public static AudioClip songPlayback;
     private GameObject homeMenu;
     private TextMeshProUGUI scoreText;
+    private TextMeshProUGUI uploadStatusText;
+    private Button nextButton;
+    private Button finishButton;
     private bool isPlaying;
     private int perfectCount;
     private int goodCount;
@@ -206,14 +209,16 @@ public class GameManager : MonoBehaviour
         homeMenu.GetComponent<Image>().color = new Color(0.035f, 0.055f, 0.075f, 0.96f);
 
         CreateMenuText("Title", "EPMR Game", 48, new Vector2(0, 150), new Vector2(600, 90));
-        scoreText = CreateMenuText("Results", "", 26, Vector2.zero, new Vector2(560, 130));
+        scoreText = CreateMenuText("Results", "", 26, new Vector2(0, 40), new Vector2(560, 100));
         UpdateScoreDisplay();
 
-        Button nextButton = CreateMenuButton("NextButton", "Next Song", new Vector2(-125, -130));
+        nextButton = CreateMenuButton("NextButton", "Next Song", new Vector2(-125, -130));
         nextButton.onClick.AddListener(() => SceneManager.LoadScene("SongSelector"));
 
-        Button finishButton = CreateMenuButton("FinishButton", "Finish Session", new Vector2(125, -130));
+        finishButton = CreateMenuButton("FinishButton", "Finish Session", new Vector2(125, -130));
         finishButton.onClick.AddListener(FinishSession);
+        uploadStatusText = CreateMenuText("UploadStatus", "", 20,
+            new Vector2(0, -55), new Vector2(560, 80));
     }
 
     private Button CreateMenuButton(string objectName, string label, Vector2 position)
@@ -270,6 +275,7 @@ public class GameManager : MonoBehaviour
 
         while (samples.TryDequeue(out _)) { }
         inputFault = false;
+        DateTime startedAtUtc = DateTime.UtcNow;
         runClockOrigin = Clock;
         lastSensorTime = 0;
         chartOrigin = scheduledChartZeroDspTime - AudioSettings.dspTime;
@@ -279,7 +285,7 @@ public class GameManager : MonoBehaviour
             chart.Add(new GameplayNote { Id = noteId++, Lane = note.lane,
                 Start = chartOrigin + note.startTimeMs / 1000.0,
                 End = chartOrigin + (note.startTimeMs + (double)note.durationMs) / 1000.0 });
-        gameplaySession = new GameplaySession(DataManager.CreateMockSession(), chart, 4,
+        gameplaySession = new GameplaySession(DataManager.CreateSession(startedAtUtc), chart, 4,
             DataManager.difficultySpeed);
         gameplaySession.Judged += OnJudged;
         gameplaySession.InputEdge += OnInputEdge;
@@ -325,30 +331,26 @@ public class GameManager : MonoBehaviour
         gameplaySession = null;
     }
 
-    private void FinishSession()
+    private async void FinishSession()
     {
-        for (int i = 0; i < DataManager.Sessions.Count; i++)
-        {
-            GameplaySession run = DataManager.Sessions[i];
-            string prefix = $"Run {i + 1} ";
-            LogRecord(prefix + "Session", run.Session);
-            foreach (ShortPressRecord record in run.ShortPresses)
-                LogRecord(prefix + "ShortPress", record);
-            foreach (LongPressRecord record in run.LongPresses)
-                LogRecord(prefix + "LongPress", record);
-        }
-        SceneManager.LoadScene("Menu");
-    }
+        if (DataManager.IsUploadingAnalytics) return;
 
-    private static void LogRecord(string kind, object record)
-    {
-        string json = JsonUtility.ToJson(record, true);
-        // Keep large force traces readable despite console message length limits.
-        const int chunkSize = 10000;
-        int parts = (json.Length + chunkSize - 1) / chunkSize;
-        for (int part = 0; part < parts; part++)
-            Debug.Log($"Analytics {kind} [{part + 1}/{parts}]: " +
-                json.Substring(part * chunkSize, Math.Min(chunkSize, json.Length - part * chunkSize)));
+        nextButton.interactable = false;
+        finishButton.interactable = false;
+        uploadStatusText.text = "Saving your progress…";
+        string error = await DataManager.UploadAnalytics();
+        if (this == null) return;
+
+        if (error == null)
+        {
+            SceneManager.LoadScene("Menu");
+        }
+        else
+        {
+            uploadStatusText.text = error;
+            nextButton.interactable = true;
+            finishButton.interactable = true;
+        }
     }
 
     void OnDestroy()
