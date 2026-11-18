@@ -205,6 +205,7 @@ public class ButtonSpawner : MonoBehaviour
     {
         List<(int tick, int lane, int durationTicks)> chartNotes =
             new List<(int tick, int lane, int durationTicks)>();
+        var playableTicks = new HashSet<int>();
 
         foreach (string line in lines)
         {
@@ -227,7 +228,7 @@ public class ButtonSpawner : MonoBehaviour
             }
 
             // We only care about the first 4 lanes for now since our device only has 4 FSR inputs
-            if (lane == 4 || lane == 5 || lane == 6 || lane == 7)
+            if (lane >= 4 || !playableTicks.Add(tick))
             {
                 continue;
             }
@@ -236,11 +237,7 @@ public class ButtonSpawner : MonoBehaviour
         }
 
         // I don't know for sure that all notes.chart files have the notes in increasing tick order so we sort it just to be safe
-        chartNotes.Sort((a, b) =>
-        {
-            int timeOrder = a.tick.CompareTo(b.tick);
-            return timeOrder != 0 ? timeOrder : a.lane.CompareTo(b.lane);
-        });
+        chartNotes.Sort((a, b) => a.tick.CompareTo(b.tick));
 
         Queue<Note.NoteData> result = new Queue<Note.NoteData>(chartNotes.Count);
         foreach (var chartNote in chartNotes)
