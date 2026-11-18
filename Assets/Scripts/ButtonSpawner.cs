@@ -50,8 +50,9 @@ public class ButtonSpawner : MonoBehaviour
                 $"resolution={metadata.resolution}, " +
                 $"BPM markers={metadata.bpmMarkers.Length}, " +
                 $"time signature markers={metadata.timeSignatureMarkers.Length}", this);
-            string[] noteLines = ReadSection(chartLines, $"{DataManager.difficulty}Single");
-            notes = BuildNoteQueueFromLines(noteLines, metadata);
+            string difficulty = DataManager.difficulty;
+            string[] noteLines = ReadSection(chartLines, $"{difficulty}Single");
+            notes = BuildNoteQueueFromLines(noteLines, metadata, difficulty);
         }
         catch (Exception exception)
         {
@@ -201,10 +202,11 @@ public class ButtonSpawner : MonoBehaviour
         return metadata;
     }
 
-    private static Queue<Note.NoteData> BuildNoteQueueFromLines(string[] lines, ChartMetadata metadata)
+    private static Queue<Note.NoteData> BuildNoteQueueFromLines(string[] lines, ChartMetadata metadata, string difficulty)
     {
         List<(int tick, int lane, int durationTicks)> chartNotes =
             new List<(int tick, int lane, int durationTicks)>();
+        var playableTicks = new HashSet<int>();
 
         foreach (string line in lines)
         {
@@ -227,7 +229,7 @@ public class ButtonSpawner : MonoBehaviour
             }
 
             // We only care about the first 4 lanes for now since our device only has 4 FSR inputs
-            if (lane == 4 || lane == 5 || lane == 6 || lane == 7)
+            if (lane >= 4 || !playableTicks.Add(tick))
             {
                 continue;
             }
@@ -236,27 +238,77 @@ public class ButtonSpawner : MonoBehaviour
         }
 
         // I don't know for sure that all notes.chart files have the notes in increasing tick order so we sort it just to be safe
-        chartNotes.Sort((a, b) =>
-        {
-            int timeOrder = a.tick.CompareTo(b.tick);
-            return timeOrder != 0 ? timeOrder : a.lane.CompareTo(b.lane);
-        });
+        chartNotes.Sort((a, b) => a.tick.CompareTo(b.tick));
+        ThinNotesForDifficulty(chartNotes, difficulty);
 
         Queue<Note.NoteData> result = new Queue<Note.NoteData>(chartNotes.Count);
-        foreach (var chartNote in chartNotes)
+        for (int i = 0; i < chartNotes.Count; i++)
         {
-            int endTick = chartNote.tick + chartNote.durationTicks;
+            var chartNote = chartNotes[i];
+            int durationTicks = chartNote.durationTicks;
+            if (i + 1 < chartNotes.Count)
+            {
+                int ticksUntilNextNote = chartNotes[i + 1].tick - chartNote.tick;
+                durationTicks = Math.Min(durationTicks, ticksUntilNextNote);
+            }
+
+            int endTick = chartNote.tick + durationTicks;
             double startMs = ChartTiming.TickToMilliseconds(chartNote.tick, metadata);
             double endMs = ChartTiming.TickToMilliseconds(endTick, metadata);
             result.Enqueue(new Note.NoteData
             {
                 startTimeMs = (int)Math.Round(startMs),
                 lane = chartNote.lane,
-                durationMs = (int)Math.Round(endMs - startMs),
+                durationMs = (int)Math.Round(endMs) - (int)Math.Round(startMs),
             });
         }
 
         return result;
+    }
+
+    private static void ThinNotesForDifficulty(List<(int tick, int lane, int durationTicks)> notes, string difficulty)
+    {
+        int groupSize;
+        switch (difficulty)
+        {
+            case "Easy": groupSize = 2; break;
+            case "Medium": groupSize = 5; break;
+            default: return;
+        }
+
+        var laneCounts = new int[4];
+        foreach (var note in notes)
+            laneCounts[note.lane]++;
+
+        // One removal per group spreads the cuts across the chart. Round a final
+        // partial group to the nearest removal, with halves rounded up.
+        int kept = 0;
+        for (int start = 0; start < notes.Count;)
+        {
+            int size = Math.Min(groupSize, notes.Count - start);
+            int end = start + size;
+            int remove = -1;
+            if (notes.Count > 1 && size * 2 >= groupSize)
+            {
+                remove = start;
+                for (int i = start + 1; i < end; i++)
+                {
+                    int lane = notes[i].lane;
+                    int bestLane = notes[remove].lane;
+                    if (laneCounts[lane] > laneCounts[bestLane] ||
+                        (laneCounts[lane] == laneCounts[bestLane] && lane < bestLane))
+                        remove = i;
+                }
+                laneCounts[notes[remove].lane]--;
+            }
+
+            for (int i = start; i < end; i++)
+                if (i != remove)
+                    notes[kept++] = notes[i];
+
+            start = end;
+        }
+        notes.RemoveRange(kept, notes.Count - kept);
     }
 
     private static string[] ReadSection(string[] chartLines, string name)
