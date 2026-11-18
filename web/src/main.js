@@ -1,10 +1,9 @@
-import { createClient } from '@supabase/supabase-js';
-import { config } from './config.js';
+import { client } from './supabase.js';
+import { createPlaylistData } from './playlist-data.js';
 import './styles.css';
 import { createPlaylistViews } from './playlist-views.js';
 
 const svgNamespace = 'http://www.w3.org/2000/svg';
-const client = createClient(config.url, config.publishableKey);
 const byId = (id) => document.getElementById(id);
 const form = byId('login-form');
 const panel = byId('profile-panel');
@@ -164,7 +163,6 @@ async function loadProgress(userID, controller, requestGeneration) {
     byId('session-count').textContent = '0';
     renderLineChart('accuracy-chart', [], 'accuracy');
     renderLineChart('strength-chart', [], 'strength');
-    byId('dashboard').hidden = false;
     return;
   }
 
@@ -226,7 +224,6 @@ async function loadProgress(userID, controller, requestGeneration) {
   renderLineChart('accuracy-chart', accuracyPoints, 'accuracy', (value) => `${value.toFixed(1)}%`);
   renderLineChart('strength-chart', strengthPoints, 'strength');
   byId('session-count').textContent = sessions.length;
-  byId('dashboard').hidden = false;
 }
 
 function showError(message = '') {
@@ -278,12 +275,10 @@ async function loadProfile() {
   retry.hidden = true;
   byId('status').textContent = 'Loading your profile…';
   try {
-    if (!user.email) throw new Error('This account has no email address. Please contact your project administrator.');
-    // User is the existing case-sensitive table. Never select passwords or other users.
-    // Database RLS must independently enforce this email ownership (see supabase-access.sql).
+    // Link the profile by immutable Auth UUID; RLS independently enforces ownership.
     const { data, error } = await client.from('User')
       .select('userID,name,speed_level,strength_level')
-      .eq('email', user.email)
+      .eq('authUserID', user.id)
       .abortSignal(controller.signal)
       .maybeSingle();
     if (requestGeneration !== generation) return;
@@ -296,7 +291,7 @@ async function loadProfile() {
     byId('speed-level').textContent = data.speed_level ?? 'Not set';
     byId('strength-level').textContent = data.strength_level ?? 'Not set';
     profile.hidden = false;
-    playlistViews.start(data);
+    playlistViews.start(data, createPlaylistData(client, user.id, data.userID));
     byId('status').textContent = 'Loading your progress...';
     await loadProgress(data.userID, controller, requestGeneration);
     if (requestGeneration !== generation) return;
@@ -429,8 +424,12 @@ if (preview) {
   byId('session-count').textContent = '0';
   renderLineChart('accuracy-chart', [], 'accuracy');
   renderLineChart('strength-chart', [], 'strength');
-  playlistViews.start({ name: 'Jeff', speed_level: 2, strength_level: 3 }, new URLSearchParams(location.search).get('preview') || 'default');
-  playlistViews.dashboardReady();
+  void import('./playlist-fixtures.js').then(({ createFixtureData }) => {
+    const profile = { name: 'Jeff', speed_level: 2, strength_level: 3 };
+    const scenario = new URLSearchParams(location.search).get('preview') || 'default';
+    playlistViews.start(profile, createFixtureData(profile, scenario));
+    playlistViews.dashboardReady();
+  });
 }
 
 // INITIAL_SESSION restores saved sessions; SIGNED_OUT also covers other tabs.

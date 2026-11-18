@@ -334,13 +334,17 @@ loading flags, and errors explicit; avoid adding a generic state framework.
   `manage-playlists` Edge Function is implemented; type checks and request/auth/CORS
   tests pass. Its opt-in database transaction test and end-to-end authenticated
   invocation still require local validation. See its function README for commands.
-- [ ] Wire views to Supabase and extend auth cancellation/cleanup across all views.
-- [ ] Update mocked browser tests and database contract/integration checks below.
+- [x] Wire views to Supabase and extend auth cancellation/cleanup across all views.
+  Live reads use Auth UUID ownership, and writes invoke `manage-playlists`;
+  fixtures remain available only in the development preview. Apply
+  `20261118030000_hide_deleted_playlists.sql` before validating live reads.
+- [x] Update mocked browser tests and database contract/integration checks below.
+  Browser coverage includes live SDK requests, stale-data conflicts, uncertain
+  write results, and sign-out races; database integration tests remain opt-in.
 - [ ] Run the production build and relevant tests; document exact results and any
   checks unavailable locally.
-- [ ] Update `web/README.md` to reflect current authUserID linkage, existing signup
-  provisioning migrations, feature setup, and test limitations; its current email
-  linkage and manual-provisioning guidance is older than the checked-in migrations.
+- [x] Update `web/README.md` for Auth UUID linkage, signup provisioning, live
+  feature setup, development preview, and test limitations.
 - [ ] Developer uploads song metadata and storage files independently.
 - [ ] Developer manually validates against a configured Supabase project with two
   accounts and two tabs before rollout. Mocked browser tests do not verify RLS.

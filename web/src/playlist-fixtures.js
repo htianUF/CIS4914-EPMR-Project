@@ -22,3 +22,45 @@ export function createPlaylistFixtures(scenario = 'default') {
   }
   return { songs: scenario === 'empty-bank' ? [] : songs, playlists };
 }
+
+// This adapter is imported only by the development preview. The live UI uses
+// playlist-data.js; both adapters expose the same read/mutation contract.
+export function createFixtureData(profile, scenario = 'default') {
+  const data = createPlaylistFixtures(scenario);
+  let nextID = 26;
+  let failList = scenario === 'playlist-error';
+  let failSongs = scenario === 'error';
+  return {
+    preview: true,
+    async loadSettings() {
+      if (scenario === 'playlist-loading') return new Promise(() => {});
+      if (failList) { failList = false; throw new Error('Unable to load playlists. Please try again.'); }
+      return structuredClone({ profile, playlists: data.playlists.filter(p => !p.deleted_at) });
+    },
+    async loadSongs() {
+      if (scenario === 'loading') return new Promise(() => {});
+      if (failSongs) { failSongs = false; throw new Error('Unable to load songs. Please try again.'); }
+      return structuredClone(data.songs);
+    },
+    async mutate(body) {
+      if (scenario === `${body.action === 'save_settings' ? 'save' : body.action}-error`) {
+        throw new Error(`Unable to ${body.action === 'save_settings' ? 'save changes' : `${body.action} playlist`}. Please try again.`);
+      }
+      const visible = data.playlists.filter(p => !p.deleted_at);
+      if (body.action === 'create') {
+        if (visible.length >= 4) throw Object.assign(new Error('Maximum number of playlists reached'), { code: 'PLAYLIST_LIMIT_REACHED' });
+        const playlist = { playlistID: nextID++, is_active: visible.length === 0, deleted_at: null, songs: data.songs.filter(s => body.song_ids.includes(s.songID)) };
+        data.playlists.push(playlist);
+        return { playlist_id: playlist.playlistID, is_active: playlist.is_active, song_ids: body.song_ids };
+      }
+      if (body.action === 'save_settings') {
+        profile.name = body.name;
+        if (body.active_playlist_id !== undefined) visible.forEach(p => { p.is_active = p.playlistID === body.active_playlist_id; });
+        return { name: profile.name, active_playlist_id: visible.find(p => p.is_active)?.playlistID ?? null };
+      }
+      const playlist = visible.find(p => p.playlistID === body.playlist_id);
+      playlist.deleted_at = new Date().toISOString(); playlist.is_active = false;
+      return { playlist_id: playlist.playlistID, deleted_at: playlist.deleted_at };
+    },
+  };
+}

@@ -22,7 +22,8 @@ async function mockSupabase(page, { loginError = false, profileError = false, mi
     }
     if (url.pathname === '/rest/v1/User') {
       expect(url.searchParams.get('select')).toBe('userID,name,speed_level,strength_level');
-      expect(url.searchParams.get('email')).toBe(`eq.${user.email}`);
+      expect(url.searchParams.get('authUserID')).toBe(`eq.${user.id}`);
+      expect(url.searchParams.has('email')).toBe(false);
       expect(route.request().headers().authorization).toBe(`Bearer ${session.access_token}`);
       if (profileHandler) return profileHandler(route);
       return route.fulfill({ status: profileError ? 403 : 200, json: profileError ? { message: 'Permission denied' } : missing ? [] : [row] });
