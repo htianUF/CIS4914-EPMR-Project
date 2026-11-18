@@ -324,13 +324,16 @@ shared Supabase client, playlist data operations, Settings rendering, and playli
 builder rendering into small modules under `web/src/`. Keep saved values, drafts,
 loading flags, and errors explicit; avoid adding a generic state framework.
 
-- [ ] Build static Settings and Manage playlists views with fixtures and all key
-  states. Static UI is implemented; developer walkthrough remains pending. Run
+- [x] Build static Settings and Manage playlists views with fixtures and all key
+  states. Static UI is implemented and the developer walkthrough passed. Run
   the web dev server and open `/?preview#settings`; fixture scenarios and manual
   checks are documented in `web/README.md`. Validate navigation, selection, and
   confirmation before starting database integration.
 - [ ] Add reproducible schema changes, the Edge Function, grants, and RLS; validate on a local/test Supabase
-  database, including concurrent requests and two-account isolation.
+  database, including concurrent requests and two-account isolation. The
+  `manage-playlists` Edge Function is implemented; type checks and request/auth/CORS
+  tests pass. Its opt-in database transaction test and end-to-end authenticated
+  invocation still require local validation. See its function README for commands.
 - [ ] Wire views to Supabase and extend auth cancellation/cleanup across all views.
 - [ ] Update mocked browser tests and database contract/integration checks below.
 - [ ] Run the production build and relevant tests; document exact results and any

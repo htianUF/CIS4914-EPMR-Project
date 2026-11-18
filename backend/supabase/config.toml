@@ -435,3 +435,10 @@ entrypoint = "./functions/upload-analytics/index.ts"
 # Specifies static files to be bundled with the function. Supports glob patterns.
 # For example, if you want to serve static HTML pages in your function:
 # static_files = [ "./functions/upload-analytics/*.html" ]
+
+[functions.manage-playlists]
+enabled = true
+# JWT verification is performed by withSupabase inside the function.
+verify_jwt = false
+import_map = "./functions/manage-playlists/deno.json"
+entrypoint = "./functions/manage-playlists/index.ts"
