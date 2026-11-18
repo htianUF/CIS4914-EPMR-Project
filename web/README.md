@@ -95,3 +95,31 @@ separately reviewed database trigger/function with access to the full schema.
 Registration browser tests cover password mismatch, confirmation (including an
 obfuscated existing-user response), server failure, and immediate-session mode.
 Tests mock HTTP responses; no real accounts or database records are created.
+
+## Static Settings and Manage playlists preview
+
+Run `npm run dev`, then open `http://localhost:5173/?preview#settings`.
+This development-only preview skips sign-in and uses in-memory fixtures; it does
+not authenticate or write to Supabase. Settings and playlist views after normal
+sign-in also use temporary fixture playlists at this milestone. Name saves update
+only the visible browser profile. All changes reset on reload/sign-out.
+
+The navbar's **EPMR Therapy** link opens Dashboard; **Settings** opens Settings.
+From Settings, choose **Manage playlists**. Try saving/canceling settings, selecting
+3–5 songs, creating a playlist, and confirming/canceling deletion of the active
+playlist. Leaving a dirty form requires confirmation.
+
+Fixture URLs (append `#settings` or `#playlists`):
+- `?preview=empty`: no playlists; first creation becomes active.
+- `?preview=no-active`: playlists exist but none is active.
+- `?preview=limit`: four playlists; creation shows the required limit error.
+- `?preview=empty-bank`: no songs available.
+- `?preview=loading`: static song loading state.
+- `?preview=error`: song failure state; Retry restores the fixture bank.
+- `?preview=playlist-loading` / `?preview=playlist-error`: playlist loading/failure states.
+- `?preview=save-error` / `?preview=create-error` / `?preview=delete-error`: mutation
+  failures that preserve drafts or saved playlists.
+
+Please manually walk through these states, keyboard navigation, browser Back/Forward,
+and a narrow mobile viewport before database integration. Server enforcement,
+cross-tab synchronization, and persistence belong to the next milestone.

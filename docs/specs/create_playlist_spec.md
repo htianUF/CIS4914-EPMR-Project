@@ -325,7 +325,10 @@ builder rendering into small modules under `web/src/`. Keep saved values, drafts
 loading flags, and errors explicit; avoid adding a generic state framework.
 
 - [ ] Build static Settings and Manage playlists views with fixtures and all key
-  states. Developer manually walks through navigation, selection, and confirmation.
+  states. Static UI is implemented; developer walkthrough remains pending. Run
+  the web dev server and open `/?preview#settings`; fixture scenarios and manual
+  checks are documented in `web/README.md`. Validate navigation, selection, and
+  confirmation before starting database integration.
 - [ ] Add reproducible schema changes, the Edge Function, grants, and RLS; validate on a local/test Supabase
   database, including concurrent requests and two-account isolation.
 - [ ] Wire views to Supabase and extend auth cancellation/cleanup across all views.

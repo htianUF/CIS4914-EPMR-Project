@@ -7,10 +7,10 @@ const session = {
   refresh_token: 'mock-refresh-token',
   token_type: 'bearer', expires_in: 3600, expires_at: 4102444800, user,
 };
-const row = { name: 'Test Player', speed_level: 0, strength_level: 7 };
+const row = { userID: 1, name: 'Test Player', speed_level: 0, strength_level: 7 };
 
 async function mockSupabase(page, { loginError = false, profileError = false, missing = false, logoutError = false, profileHandler } = {}) {
-  await page.route('https://euuovtonzvkqdvdsfuww.supabase.co/**', async (route) => {
+  await page.route(/\/(auth|rest)\/v1\//, async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === '/auth/v1/token') {
       expect(route.request().postDataJSON()).toMatchObject({ email: user.email, password: 'test-password' });
@@ -21,12 +21,13 @@ async function mockSupabase(page, { loginError = false, profileError = false, mi
       return route.fulfill({ status: logoutError ? 500 : 204, ...(logoutError ? { json: { message: 'Unavailable' } } : {}) });
     }
     if (url.pathname === '/rest/v1/User') {
-      expect(url.searchParams.get('select')).toBe('name,speed_level,strength_level');
+      expect(url.searchParams.get('select')).toBe('userID,name,speed_level,strength_level');
       expect(url.searchParams.get('email')).toBe(`eq.${user.email}`);
       expect(route.request().headers().authorization).toBe(`Bearer ${session.access_token}`);
       if (profileHandler) return profileHandler(route);
       return route.fulfill({ status: profileError ? 403 : 200, json: profileError ? { message: 'Permission denied' } : missing ? [] : [row] });
     }
+    if (url.pathname === '/rest/v1/Session') return route.fulfill({ json: [] });
     throw new Error(`Unexpected Supabase request: ${url.pathname}`);
   });
 }
