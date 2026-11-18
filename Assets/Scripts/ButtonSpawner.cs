@@ -240,16 +240,24 @@ public class ButtonSpawner : MonoBehaviour
         chartNotes.Sort((a, b) => a.tick.CompareTo(b.tick));
 
         Queue<Note.NoteData> result = new Queue<Note.NoteData>(chartNotes.Count);
-        foreach (var chartNote in chartNotes)
+        for (int i = 0; i < chartNotes.Count; i++)
         {
-            int endTick = chartNote.tick + chartNote.durationTicks;
+            var chartNote = chartNotes[i];
+            int durationTicks = chartNote.durationTicks;
+            if (i + 1 < chartNotes.Count)
+            {
+                int ticksUntilNextNote = chartNotes[i + 1].tick - chartNote.tick;
+                durationTicks = Math.Min(durationTicks, ticksUntilNextNote);
+            }
+
+            int endTick = chartNote.tick + durationTicks;
             double startMs = ChartTiming.TickToMilliseconds(chartNote.tick, metadata);
             double endMs = ChartTiming.TickToMilliseconds(endTick, metadata);
             result.Enqueue(new Note.NoteData
             {
                 startTimeMs = (int)Math.Round(startMs),
                 lane = chartNote.lane,
-                durationMs = (int)Math.Round(endMs - startMs),
+                durationMs = (int)Math.Round(endMs) - (int)Math.Round(startMs),
             });
         }
 
