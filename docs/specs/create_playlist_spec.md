@@ -10,10 +10,11 @@ portal. Include the database migrations and authenticated operations required by
 that portal. Stage 2 implements Unity integration separately.
 
 Stage 1 includes:
-- Navigation between the existing analytics dashboard, Settings, and Manage playlists.
+- A shared navbar with **EPMR Therapy** on the left linking to Dashboard and
+  **Settings** on the right; Manage playlists is reached from Settings.
 - Updating the user's display name and active playlist through **Save changes**.
-- Creating immutable playlists containing one to five distinct songs.
-- A maximum of four non-deleted playlists per user, enforced across tabs and requests.
+- Creating immutable playlists containing three to five distinct songs.
+- A maximum of four playlists per user, enforced across tabs and requests.
 - Viewing playlist contents and deleting playlists after confirmation.
 - Loading the song bank from Supabase and showing loading, empty, error, and success states.
 
@@ -27,9 +28,8 @@ new sign-out functionality. Preserve the existing Log out button. Song metadata
 and storage uploads remain a developer task; the dashboard does not upload files.
 
 The following fill gaps in the original requirements and are proposed product
-defaults: one-song minimum, no duplicate songs, first playlist automatically active,
-soft deletion to preserve session history, and no automatic replacement when an
-active playlist is deleted. These are specified below so implementation is unambiguous.
+defaults: no duplicate songs, first playlist automatically active,
+soft deletion to preserve session history, and no automatic replacement when an active playlist is deleted. These are specified below so implementation is unambiguous.
 
 ## 2. Existing implementation and constraints
 
@@ -60,8 +60,8 @@ The database currently has:
 - `Song`: song metadata, nullable length, and storage references.
 - `Session`: composite foreign key to Playlist with `ON DELETE RESTRICT`.
 
-Consequences: a referenced playlist cannot be physically deleted without changing
-history semantics; the active index enforces at most one, not at least one;
+Consequences: a referenced playlist cannot currently be physically deleted without
+changing its Session foreign key or deleting associated sessions; the active index enforces at most one, not at least one;
 existing SELECT policies do not establish usable table privileges or authorize
 new writes. The migration baseline lacks SELECT grants on Song/Playlist/PlaylistSong
 and includes unrelated powerful grants that need review for these feature tables.
@@ -70,7 +70,9 @@ These findings describe checked-in SQL, not verified live Supabase configuration
 ## 3. Navigation and state
 
 After successful authentication and profile resolution, show the analytics dashboard.
-Provide links to Dashboard, Settings, and Manage playlists in the authenticated shell.
+Render a navbar component in the authenticated shell: **EPMR Therapy** on the
+left links to Dashboard, and **Settings** on the right links to Settings. Settings
+links to Manage playlists, which provides a return link to Settings.
 Use simple hash routes (`#dashboard`, `#settings`, `#playlists`) so static hosting,
 reloads, and browser Back/Forward work without server route configuration.
 
@@ -91,12 +93,12 @@ Disable conflicting navigation/actions while a mutation is awaiting a response.
 
 ## 4. Settings view
 
-Load the authenticated profile and all non-deleted playlists with their contents.
+Load the authenticated profile and all playlists with their contents.
 Render:
 - Name input, initialized from `User.name`, with the existing 200-character UI limit.
 - Read-only speed and strength values; this feature must not change them.
-- Active playlist selector, with a **No active playlist** option and labels such as
-  **Playlist 17**. Use persistent IDs rather than renumbering when a row is deleted.
+- Active playlist selector with labels such as **Playlist 17** and no selectable
+  **No active playlist** option. Use persistent IDs rather than renumbering when a row is deleted.
 - Read-only song titles/artists for each playlist, plus an Active indicator.
 - **Save changes**, **Cancel changes**, and a link to Manage playlists.
 
@@ -112,22 +114,24 @@ selected playlist was deleted in another tab, refresh available playlists, flag 
 invalid selection, and require the user to choose again before saving.
 
 With no playlists, show “You have no playlists yet.” and the creation link. Name
-updates remain available. Choosing No active playlist explicitly deactivates all
-playlists on Save. Zero active playlists is a valid dashboard state; show “No active
-playlist selected.” rather than choosing a replacement silently.
+updates remain available. No active playlist is allowed for a new account or
+after deletion of its active playlist. Display “No active playlist selected.” as
+a non-selectable placeholder in this state. A name-only save preserves this state;
+users cannot clear an existing active selection through Settings.
 
 ## 5. Manage playlists view
 
 ### Saved playlists
 
-Show the current count as “N of 4 playlists”, active status, song count, and song
-metadata for every non-deleted playlist. Order playlists by `created_at`, then
+Show active status, song count, and song metadata for every playlist.
+Do not render a playlist quota/count such as “N of 4 playlists”. Order playlists by `created_at`, then
 `playlistID`. Fetch existing contents independently of the ten-song bank: songs
 already in a playlist remain visible even if they are not among the bank's ten rows.
 
-At four playlists, disable Create playlist and explain “You can have up to 4
-playlists. Delete one to create another.” Existing rows remain viewable/deletable.
-A failed playlist load must show Retry, not a misleading zero count.
+Do not use a quota display or a count-based disabled Create button to communicate
+the limit. A server rejection shows exactly “Maximum number of playlists reached”.
+The server owns the four-playlist check; the frontend may track count internally.
+A failed playlist load must show Retry, not imply that the list is empty.
 
 ### Song bank and draft
 
@@ -154,18 +158,17 @@ but keep checked boxes enabled so users can remove selections. Display the draft
 in the same artist/title order; selection order has no persisted meaning because
 PlaylistSong has no position field. No drag-and-drop or reordering control is needed.
 
-Create is enabled only with 1–5 selections, a known playlist count below four,
+Create is enabled only with 3–5 selections, successfully loaded playlist data,
 a resolved profile, and no pending mutation. Creation does not implicitly save an
 unsaved Settings draft. During submission, freeze selections and disable repeated
 submission. The server inserts the playlist and all memberships atomically.
 
 On success, clear the draft, refresh saved playlists and count, and show “Playlist
-created.” Automatically activate it only if there were zero non-deleted playlists
-before insertion. Otherwise preserve the existing active choice, including none.
+created.” Automatically activate it only if there were zero playlists
+before insertion. Otherwise preserve the existing active choice, including none after active-playlist deletion.
 Use Settings to change the active playlist after creation.
 
-On a limit conflict, refresh the list/count and show “You already have 4 playlists.
-Delete one before creating another.” Preserve the draft. On invalid/deleted song
+On a limit conflict, refresh the list and show exactly “Maximum number of playlists reached”. Preserve the draft. On invalid/deleted song
 IDs, refresh the bank, remove unavailable selections, and explain that the user
 must review the selection. Do not insert a partial or empty playlist.
 
@@ -176,56 +179,78 @@ states that deletion is permanent from the user's playlist list. For an active
 playlist, also state that no playlist will be active afterward. Cancel performs
 no mutation. Confirmation submits one authenticated delete operation.
 
-Implement user-visible deletion as soft deletion: set `deleted_at` and clear
-`is_active` in one transaction. Keep memberships and Session references so existing
-progress is preserved. Deleted rows do not count against four, cannot be selected,
-and are excluded from normal playlist/contents reads by database policies.
+Soft-delete the owned Playlist row by setting `deleted_at` and clearing `is_active`
+in one transaction. Retain its PlaylistSong rows and Session references so progress
+history remains intact. Deleted playlists and their memberships are hidden from
+normal user reads, excluded from the four-playlist limit, and cannot be activated.
 Deleting an inactive playlist preserves the active playlist. Deleting the last or
 active playlist is allowed and does not select a replacement.
 
-On success refresh saved data and show “Playlist deleted.” A repeated delete of
-an already deleted owned row succeeds without further changes. Do not report another
+Keep the existing Session foreign key unchanged. Physical deletion, retention,
+and cleanup behavior are deferred to a future update. No restore UI is in scope.
+
+On success refresh saved data and show “Playlist deleted.” A repeated delete of an already soft-deleted owned row succeeds without further changes. Do not report another
 user's row as owned or disclose its existence. Failure leaves the displayed row in
 place until the authoritative reload succeeds.
 
 ## 6. Database and authenticated operation contract
 
-Deliver new timestamped migrations; do not rewrite existing migrations. Keep the
-existing composite keys and session foreign key. Add:
-- `Playlist.deleted_at timestamptz NULL` (existing rows remain non-deleted).
-- A check requiring deleted playlists to have `is_active = false`.
-- Database-generated playlist IDs via a sequence/default initialized above existing
-  IDs. Never use a browser-generated ID or reuse deleted IDs. Retain `(playlistID,
-  userID)` as the primary key for compatibility.
+Use `playlistID integer GENERATED BY DEFAULT AS IDENTITY NOT NULL`, retaining the
+composite primary key `(playlistID, userID)`. Application inserts omit playlistID;
+the server returns the generated value. Do not reuse deleted IDs. Add
+`Playlist.deleted_at timestamptz NULL` and a check requiring deleted playlists to
+have `is_active = false`. Existing rows remain non-deleted. Throughout this spec,
+normal playlist lists, counts, and selection queries include only rows where
+`deleted_at IS NULL`; membership reads also require a non-deleted parent.
+
+Preserve the current Session composite foreign key and its ON DELETE RESTRICT
+behavior. Playlist deletion in this feature updates the parent instead of removing
+it, so sessions and measurements remain unchanged. Revisit physical cleanup and
+retention in a future update. Administrative Song deletion still cascade-deletes
+memberships, including memberships of soft-deleted playlists.
 
 Preserve the existing unique active index. Do not add playlist names or song position
 columns. Leave `total_runtime` nullable and omit it from the UI in this stage: the
 required bank query excludes length and the repository does not establish runtime
 units. Runtime calculation needs a separate agreed contract.
 
-Provide these authenticated Postgres RPCs, with names below as the proposed contract:
+Preferred implementation for discussion: an authenticated `manage-playlists` Edge
+Function using the same server-side Postgres connection and `database.begin(...)`
+pattern as upload-analytics. Each action below is one transaction. Authenticate
+requests before opening the transaction, resolve ownership from the verified JWT
+subject, and use parameterized SQL. Reuse a bounded server-side connection pool;
+keep its URL in server secrets. Include browser CORS/preflight support.
 
-### `create_playlist(p_song_ids integer[])`
+A Postgres RPC is also a valid atomic alternative: a single function invocation
+runs in one transaction; uncaught errors roll back its writes. Separate Supabase
+client insert calls do not share that transaction. The Edge Function preference
+is architectural consistency, not a limitation of database functions.
 
-Resolve the caller's User row from `auth.uid()` and acquire `FOR UPDATE` on that
-row. Check the non-deleted count under the lock; reject at four. Require an array
-of 1–5 distinct, non-null existing song IDs. Insert the generated playlist and every
+Proposed POST request actions (all require a valid user JWT):
+
+### `{ action: "create", song_ids: number[] }`
+
+Resolve the caller's User row from the verified JWT subject and acquire `FOR UPDATE` on that
+row. Check the non-deleted playlist count under the lock; reject at four. Require an array
+of 3–5 distinct, non-null existing song IDs. Insert the generated playlist and every
 PlaylistSong row in one transaction, applying the first-playlist activation rule.
 Return the committed playlist key, active status, and selected IDs. Roll back all
 writes on any failure.
 
-### `save_playlist_settings(p_name text, p_active_playlist_id integer NULL)`
+### `{ action: "save_settings", name: string, active_playlist_id?: number }`
 
 Resolve and lock the same User row. Validate the name and ensure a non-null target
-belongs to the caller and is not deleted. Update the name, deactivate the old
-playlist, then activate the requested one, all in one transaction. A null target
-means deactivate all. Return the committed name and active playlist ID (or null).
+belongs to the caller and has `deleted_at IS NULL`. Update the name, deactivate the old
+playlist, then activate the requested one, all in one transaction. An omitted
+active_playlist_id leaves the active state unchanged (name-only save). Explicit
+null is invalid; users cannot manually deactivate all playlists. Return the committed name and active playlist ID (or null).
 
-### `delete_playlist(p_playlist_id integer)`
+### `{ action: "delete", playlist_id: number }`
 
-Resolve and lock the same User row. Require ownership, set `deleted_at` if needed,
-and deactivate that row. Preserve memberships and analytics. Return the deleted
-key. Missing/foreign keys use the same not-found response.
+Resolve and lock the same User row. Require ownership, set deleted_at if absent,
+and clear is_active in one transaction. Preserve memberships, sessions, and
+measurements. Return the deleted key; repeated deletion of an owned row succeeds.
+Missing/foreign keys use the same not-found response.
 
 ### Security and consistency
 
@@ -236,18 +261,19 @@ Parallel creations from three playlists must yield one success and one limit err
 Concurrent valid Settings saves use last committed save wins; they may not produce
 two active playlists or a partially saved name/selection.
 
-RPCs must derive ownership from the JWT, never accept a trusted caller-supplied
-user ID. If implemented as SECURITY DEFINER, use a fixed empty search path,
-schema-qualified objects, explicit ownership checks, and a narrowly privileged owner.
-Revoke EXECUTE from PUBLIC/anon; grant only authenticated execution. Do not expose
-service-role credentials in browser configuration.
+The Edge Function must derive ownership from the verified JWT, never accept a
+trusted caller-supplied user ID. Its privileged database connection may bypass
+RLS, so every query must explicitly enforce ownership using the resolved userID
+and composite playlist key. Do not assume auth.uid() is populated on this direct
+connection. Never expose service-role or database credentials to the browser.
 
 Grant authenticated SELECT needed for owned profiles, non-deleted playlists,
-non-deleted playlist memberships, and the song bank. RLS must enforce ownership via
+memberships of non-deleted playlists, and the song bank. Enforce the deletion
+filters in RLS as well as application queries. RLS must enforce ownership via
 `User.authUserID = auth.uid()` and both columns of composite playlist relationships.
-Exclude memberships whose parent is deleted. Song is read-only to users.
+Song is read-only to users.
 Do not grant direct authenticated INSERT/UPDATE/DELETE on feature tables; route
-writes through the RPCs so callers cannot bypass count, membership, or name rules.
+writes through the Edge Function so callers cannot bypass count, membership, or name rules.
 Remove inappropriate TRUNCATE/TRIGGER/MAINTAIN grants on these tables for browser
 roles when establishing the feature permissions. Audit existing grants/policies
 rather than assuming RLS alone controls every operation.
@@ -257,9 +283,11 @@ lookup and adjusting allowed select/filter columns as necessary. An email change
 must not change which profile owns a playlist. Treat missing authUserID linkage as
 a missing-profile error; do not repair it automatically from browser input.
 
-Use stable machine-readable error identifiers in the RPC error response, mapped
+Use stable machine-readable error identifiers in the Edge Function JSON error response, mapped
 to friendly UI messages: `PROFILE_NOT_FOUND`, `PLAYLIST_LIMIT_REACHED`,
-`INVALID_SONG_SELECTION`, `PLAYLIST_NOT_FOUND`, and `INVALID_NAME`. Do not expose raw
+`INVALID_SONG_SELECTION`, `PLAYLIST_NOT_FOUND`, and `INVALID_NAME`. Use HTTP 400
+for invalid input, 401 for unauthenticated requests, 404 for missing/foreign playlist
+targets, 409 for quota/stale-state conflicts, and a generic 500 for unexpected errors. Do not expose raw
 SQL errors to users. Permission/authentication failures return to the existing
 session/error handling as appropriate.
 
@@ -298,7 +326,7 @@ loading flags, and errors explicit; avoid adding a generic state framework.
 
 - [ ] Build static Settings and Manage playlists views with fixtures and all key
   states. Developer manually walks through navigation, selection, and confirmation.
-- [ ] Add migrations, RPCs, grants, and RLS; validate on a local/test Supabase
+- [ ] Add reproducible schema changes, the Edge Function, grants, and RLS; validate on a local/test Supabase
   database, including concurrent requests and two-account isolation.
 - [ ] Wire views to Supabase and extend auth cancellation/cleanup across all views.
 - [ ] Update mocked browser tests and database contract/integration checks below.
@@ -318,13 +346,13 @@ Browser tests, using the real SDK with mocked HTTP responses where appropriate:
   remains usable; fixtures match actual requested columns and analytics endpoints.
 - Authenticated navigation and Back/Forward work. Analytics errors do not block settings.
 - Settings drafts cause no writes before Save; Cancel discards them. One Save invokes
-  one atomic operation with trimmed name and nullable active selection.
+  one atomic operation with trimmed name and an optional active selection; explicit null is rejected.
 - Name validation handles empty, whitespace-only, 200-character, and over-limit input.
 - No playlists, no active playlist, empty bank, and failed reads have distinct states.
 - Ten returned bank rows sort by artist/title with defined null and tie handling.
-- Selection allows one through five unique songs, prevents a sixth, and allows removal.
+- Selection allows three through five unique songs, prevents a sixth, and allows removal.
 - Existing playlist contents are visible even when absent from the current song bank.
-- Four-playlist state disables creation; a server limit rejection refreshes stale counts.
+- No playlist quota is rendered; a server limit rejection shows the exact required message.
 - Confirmed creation clears the draft; validation/network failures preserve recoverable input.
 - Delete cancel sends no request; active deletion warns about having no active playlist.
 - Stale Settings selections cannot activate a deleted playlist; errors retain the name draft.
@@ -333,18 +361,22 @@ Browser tests, using the real SDK with mocked HTTP responses where appropriate:
 - Sign-out/account switch during any request cannot redisplay the prior account's data.
 
 Database integration checks against migrations with authenticated test identities:
-- Atomic create inserts exactly one parent and 1–5 children; invalid selections leave
-  no parent or children. Check empty/null arrays, null IDs, duplicates, six songs,
+- Atomic create inserts exactly one parent and 3–5 children; invalid selections leave
+  no parent or children. Check empty/null arrays, one/two songs, null IDs, duplicates, six songs,
   nonexistent songs, and a missing profile.
 - From three playlists, two concurrent create calls yield four total, never five.
 - Concurrent first creates leave at most one active playlist. Concurrent activation,
   deletion, and Settings saves obey ownership and lock rules without partial writes.
 - The first playlist activates automatically; later creations preserve active choice.
 - Failed Settings saves leave both name and active selection unchanged.
-- Deleting a playlist with Session references succeeds by soft deletion, frees a slot,
-  preserves analytics, and prevents reactivation/normal reads of the deleted parent/children.
+- Deleting a playlist sets deleted_at, clears is_active, and frees a slot while
+  preserving its parent, memberships, sessions, and measurements. Confirm an active
+  deletion leaves none active, deleted rows/children are hidden by RLS, reactivation
+  fails, and repeated deletion of an owned row succeeds.
+- Administrative Song deletion removes its memberships across users/playlists and
+  allows remaining playlist sizes below three; creating below three is still rejected.
 - Deleted IDs are never reused; foreign/missing delete targets reveal no ownership data.
-- Direct browser-role writes are denied, as are anonymous RPC calls and all attempts
+- Direct browser-role writes are denied, as are unauthenticated Edge Function calls and all attempts
   to read or mutate another user's profile, playlists, or memberships.
 - Authenticated song reads succeed, while song modifications and privileged table
   operations are denied. Test grants as well as RLS.
@@ -364,6 +396,6 @@ Before stage 2, specify behavior when a playlist changes during a running game.
 The current analytics uploader resolves active status at upload time rather than
 using a playlist captured at session start; changing/deleting the active playlist
 can therefore reject an upload or associate it with a different playlist. Stage 1
-must preserve historical rows and disclose the no-active state, but does not claim
+must apply the agreed deletion behavior and disclose the no-active state, but does not claim
 to resolve this existing gameplay/upload contract. A separate stage 2 decision is
 required before promising safe in-session playlist switching.
