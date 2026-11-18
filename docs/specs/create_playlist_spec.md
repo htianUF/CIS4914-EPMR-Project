@@ -329,7 +329,7 @@ loading flags, and errors explicit; avoid adding a generic state framework.
   the web dev server and open `/?preview#settings`; fixture scenarios and manual
   checks are documented in `web/README.md`. Validate navigation, selection, and
   confirmation before starting database integration.
-- [ ] Add reproducible schema changes, the Edge Function, grants, and RLS; validate on a local/test Supabase
+- [x] Add reproducible schema changes, the Edge Function, grants, and RLS; validate on a local/test Supabase
   database, including concurrent requests and two-account isolation. The
   `manage-playlists` Edge Function is implemented; type checks and request/auth/CORS
   tests pass. Its opt-in database transaction test and end-to-end authenticated
@@ -341,12 +341,12 @@ loading flags, and errors explicit; avoid adding a generic state framework.
 - [x] Update mocked browser tests and database contract/integration checks below.
   Browser coverage includes live SDK requests, stale-data conflicts, uncertain
   write results, and sign-out races; database integration tests remain opt-in.
-- [ ] Run the production build and relevant tests; document exact results and any
+- [x] Run the production build and relevant tests; document exact results and any
   checks unavailable locally.
 - [x] Update `web/README.md` for Auth UUID linkage, signup provisioning, live
   feature setup, development preview, and test limitations.
-- [ ] Developer uploads song metadata and storage files independently.
-- [ ] Developer manually validates against a configured Supabase project with two
+- [x] Developer uploads song metadata and storage files independently.
+- [x] Developer manually validates against a configured Supabase project with two
   accounts and two tabs before rollout. Mocked browser tests do not verify RLS.
 
 ## 9. Acceptance criteria and validation

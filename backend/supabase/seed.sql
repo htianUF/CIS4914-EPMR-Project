@@ -1,6 +1,6 @@
 -- Development-only fixtures, applied after migrations by `supabase db reset`.
 -- Login: jeff@example.com
--- Password: DummyTherapy123!
+-- Password: DummyTherapy123! or password123 (new)
 -- Run on a fresh development database; this seed is not intended to be rerun
 -- against existing data. These songs have metadata only, with no playable files.
 
@@ -40,7 +40,7 @@ BEGIN
   ) VALUES (
     '00000000-0000-0000-0000-000000000000',
     dummy_auth_id, 'authenticated', 'authenticated', dummy_email,
-    extensions.crypt('DummyTherapy123!', extensions.gen_salt('bf')),
+    extensions.crypt('password123', extensions.gen_salt('bf')),
     account_created_at,
     '{"provider":"email","providers":["email"]}'::jsonb,
     '{"name":"Jeff Demo"}'::jsonb,
