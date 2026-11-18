@@ -1,9 +1,9 @@
-import { createClient } from '@supabase/supabase-js';
-import { config } from './config.js';
+import { client } from './supabase.js';
+import { createPlaylistData } from './playlist-data.js';
 import './styles.css';
+import { createPlaylistViews } from './playlist-views.js';
 
 const svgNamespace = 'http://www.w3.org/2000/svg';
-const client = createClient(config.url, config.publishableKey);
 const byId = (id) => document.getElementById(id);
 const form = byId('login-form');
 const panel = byId('profile-panel');
@@ -15,6 +15,7 @@ let registering = false;
 let currentUser = null;
 let generation = 0;
 let pendingQuery = null;
+const playlistViews = createPlaylistViews({ onNameSaved: name => { byId('profile-name').textContent = name; } });
 
 function renderLineChart(containerID, points, valueKey, formatValue = (value) => value.toFixed(2)) {
   const container = byId(containerID);
@@ -162,7 +163,6 @@ async function loadProgress(userID, controller, requestGeneration) {
     byId('session-count').textContent = '0';
     renderLineChart('accuracy-chart', [], 'accuracy');
     renderLineChart('strength-chart', [], 'strength');
-    byId('dashboard').hidden = false;
     return;
   }
 
@@ -224,7 +224,6 @@ async function loadProgress(userID, controller, requestGeneration) {
   renderLineChart('accuracy-chart', accuracyPoints, 'accuracy', (value) => `${value.toFixed(1)}%`);
   renderLineChart('strength-chart', strengthPoints, 'strength');
   byId('session-count').textContent = sessions.length;
-  byId('dashboard').hidden = false;
 }
 
 function showError(message = '') {
@@ -246,6 +245,7 @@ function displaySession(session) {
   pendingQuery = null;
   currentUser = session?.user ?? null;
   clearProfile();
+  playlistViews.stop();
   showError();
   retry.hidden = true;
   form.hidden = !!currentUser;
@@ -275,12 +275,10 @@ async function loadProfile() {
   retry.hidden = true;
   byId('status').textContent = 'Loading your profile…';
   try {
-    if (!user.email) throw new Error('This account has no email address. Please contact your project administrator.');
-    // User is the existing case-sensitive table. Never select passwords or other users.
-    // Database RLS must independently enforce this email ownership (see supabase-access.sql).
+    // Link the profile by immutable Auth UUID; RLS independently enforces ownership.
     const { data, error } = await client.from('User')
       .select('userID,name,speed_level,strength_level')
-      .eq('email', user.email)
+      .eq('authUserID', user.id)
       .abortSignal(controller.signal)
       .maybeSingle();
     if (requestGeneration !== generation) return;
@@ -293,9 +291,11 @@ async function loadProfile() {
     byId('speed-level').textContent = data.speed_level ?? 'Not set';
     byId('strength-level').textContent = data.strength_level ?? 'Not set';
     profile.hidden = false;
+    playlistViews.start(data, createPlaylistData(client, user.id, data.userID));
     byId('status').textContent = 'Loading your progress...';
     await loadProgress(data.userID, controller, requestGeneration);
     if (requestGeneration !== generation) return;
+    playlistViews.dashboardReady();
     byId('status').textContent = '';
   } catch (error) {
     if (requestGeneration !== generation) return;
@@ -385,6 +385,7 @@ logout.addEventListener('click', async () => {
   generation += 1;
   pendingQuery?.abort();
   clearProfile();
+  playlistViews.stop();
   retry.hidden = true;
   showError();
   byId('status').textContent = 'Signing out…';
@@ -410,8 +411,29 @@ logout.addEventListener('click', async () => {
 
 retry.addEventListener('click', () => void loadProfile());
 
+// Development-only fixture preview. It does not create an authenticated session.
+const preview = import.meta.env.DEV && new URLSearchParams(location.search).has('preview');
+if (preview) {
+  form.hidden = true;
+  panel.hidden = false;
+  logout.hidden = true;
+  byId('status').textContent = '';
+  byId('profile-name').textContent = 'Jeff';
+  byId('speed-level').textContent = '2';
+  byId('strength-level').textContent = '3';
+  byId('session-count').textContent = '0';
+  renderLineChart('accuracy-chart', [], 'accuracy');
+  renderLineChart('strength-chart', [], 'strength');
+  void import('./playlist-fixtures.js').then(({ createFixtureData }) => {
+    const profile = { name: 'Jeff', speed_level: 2, strength_level: 3 };
+    const scenario = new URLSearchParams(location.search).get('preview') || 'default';
+    playlistViews.start(profile, createFixtureData(profile, scenario));
+    playlistViews.dashboardReady();
+  });
+}
+
 // INITIAL_SESSION restores saved sessions; SIGNED_OUT also covers other tabs.
-client.auth.onAuthStateChange((event, session) => {
+if (!preview) client.auth.onAuthStateChange((event, session) => {
   if (event === 'INITIAL_SESSION' || event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED') {
     if (event === 'SIGNED_IN' && currentUser?.id === session?.user.id) return;
     displaySession(session);

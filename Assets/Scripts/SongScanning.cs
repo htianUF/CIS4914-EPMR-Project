@@ -26,6 +26,7 @@ public class SongScanning : MonoBehaviour
 
     void Start()
     {
+        allSongs = null;
         Application.backgroundLoadingPriority = UnityEngine.ThreadPriority.Low;
         setlistPath = Path.Combine(Application.dataPath, "..", "Setlists", setlist);
         StartCoroutine(ScanAndContinue());
@@ -33,36 +34,36 @@ public class SongScanning : MonoBehaviour
 
     private IEnumerator ScanAndContinue()
     {
-        // AsyncOperation asyncLoad = SceneManager.LoadSceneAsync("Game", LoadSceneMode.Single);
         AsyncOperation asyncLoad = SceneManager.LoadSceneAsync("SongSelector", LoadSceneMode.Single);
         asyncLoad.allowSceneActivation = false;
-        Thread thread = new Thread(LoadSetlist);
-        thread.IsBackground = true;
-        thread.Start();
-        while (true)
+        while (songs == null)
         {
-            yield return null;
-            // did we finish loading the setlist?
-            lock (lockObject)
+            // Use a unique tmp/ directory so retries never reuse incomplete downloads.
+            string directory = Path.Combine(Path.GetTempPath(), "tmp", "epmr-songs", System.Guid.NewGuid().ToString("N"));
+            var load = DataManager.LoadUserPlaylist(directory);
+            while (!load.IsCompleted) yield return null;
+            if (load.IsFaulted || load.IsCanceled)
             {
-                if (songs != null)
+                var error = load.Exception?.GetBaseException();
+                if (error is Supabase.Postgrest.Exceptions.PostgrestException databaseError)
                 {
-                    StringBuilder sb = new StringBuilder();
-                    for (int i = 0; i < songs.Count; i++)
-                    {
-                        sb.Append($"[{songs[i].artist}, {songs[i].name}]");
-                        if (i < songs.Count-1)
-                        {
-                            sb.Append(", ");
-                        }
-                    }
-                    string result = sb.ToString();
-                    UnityEngine.Debug.Log("Found songs: " + result);
-                    break;
+                    // Log database diagnostics only, never the request headers or session.
+                    Debug.LogWarning($"Playlist query failed (HTTP {databaseError.StatusCode}): {databaseError.Content ?? databaseError.Message}");
                 }
+                else
+                {
+                    Debug.LogWarning($"Playlist loading failed: {error?.GetType().Name}: {error?.Message ?? "Operation canceled"}");
+                }
+                loadError = "Could not load your playlist. Check your connection, sign-in, and active playlist online.";
+                try { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
+                catch (IOException) { Debug.LogWarning("Could not remove incomplete song downloads."); }
+                catch (System.UnauthorizedAccessException) { Debug.LogWarning("Permission denied removing incomplete song downloads."); }
+                retryRequested = false;
+                while (!retryRequested) yield return null;
+                loadError = null;
             }
+            else songs = load.Result;
         }
-        // thread.Abort();
         allSongs = songs;
         while (asyncLoad.progress < 0.9f)
         {
@@ -71,6 +72,18 @@ public class SongScanning : MonoBehaviour
 		}
         asyncLoad.allowSceneActivation = true;
         yield return asyncLoad;
+    }
+
+    private string loadError;
+    private bool retryRequested;
+
+    void OnGUI()
+    {
+        if (loadError == null) return;
+        GUILayout.BeginArea(new Rect(30, 30, Screen.width - 60, 180), GUI.skin.box);
+        GUILayout.Label(loadError);
+        if (GUILayout.Button("Retry")) retryRequested = true;
+        GUILayout.EndArea();
     }
 
     private void LoadSetlist()

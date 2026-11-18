@@ -1,0 +1,1 @@
+GRANT SELECT, INSERT ON public."Song" TO service_role;

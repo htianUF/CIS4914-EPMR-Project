@@ -169,4 +169,49 @@ public class DataManager : MonoBehaviour
             return SignInResult.ServerError;
         }
     }
+
+    [Supabase.Postgrest.Attributes.Table("Song")]
+    public class SongRow : Supabase.Postgrest.Models.BaseModel
+    {
+        [Supabase.Postgrest.Attributes.Column("songID")] public int SongId { get; set; }
+        [Supabase.Postgrest.Attributes.Column("name")] public string Name { get; set; }
+        [Supabase.Postgrest.Attributes.Column("artist")] public string Artist { get; set; }
+        [Supabase.Postgrest.Attributes.Column("notes_chart")] public string Chart { get; set; }
+        [Supabase.Postgrest.Attributes.Column("song_ogg")] public string Audio { get; set; }
+    }
+
+    public static async Task<List<SongScanning.SongInfo>> LoadUserPlaylist(string downloadDirectory)
+    {
+        if (!IsSignedIn) throw new InvalidOperationException("Sign in before loading your playlist.");
+        // PostgREST follows PlaylistSong_playlist_fkey, which joins both
+        // playlistID and userID. RLS restricts playlists to the signed-in user.
+        var response = await supabase.From<SongRow>()
+            .Select("songID,name,artist,notes_chart,song_ogg,PlaylistSong!inner(Playlist!inner(is_active))")
+            .Filter("PlaylistSong.Playlist.is_active", Supabase.Postgrest.Constants.Operator.Equals, "true")
+            .Get();
+        if (response.Models.Count == 0)
+            throw new InvalidOperationException("Configure an active playlist with songs online, then retry.");
+        response.Models.Sort((left, right) => left.SongId.CompareTo(right.SongId));
+        var found = new List<SongScanning.SongInfo>();
+        foreach (var song in response.Models)
+        {
+            int id = song.SongId;
+            if (string.IsNullOrWhiteSpace(song.Chart) || string.IsNullOrWhiteSpace(song.Audio))
+                throw new InvalidOperationException("A playlist song is missing its asset paths.");
+            string directory = System.IO.Path.Combine(downloadDirectory, id.ToString());
+            System.IO.Directory.CreateDirectory(directory);
+            string chart = System.IO.Path.Combine(directory, "notes.chart");
+            string audio = System.IO.Path.Combine(directory, "song.ogg");
+            var bucket = supabase.Storage.From("songs");
+            System.IO.File.WriteAllBytes(chart, await bucket.Download(song.Chart, (EventHandler<float>)null));
+            System.IO.File.WriteAllBytes(audio, await bucket.Download(song.Audio, (EventHandler<float>)null));
+            string artist = song.Artist ?? string.Empty;
+            found.Add(new SongScanning.SongInfo {
+                fileInfo = new System.IO.FileInfo(chart), playbackFileInfo = new System.IO.FileInfo(audio),
+                name = song.Name, artist = artist,
+                displayArtist = artist + " - " + song.Name, displayName = song.Name + " - " + artist
+            });
+        }
+        return found;
+    }
 }

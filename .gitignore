@@ -111,3 +111,6 @@ InitTestScene*.unity*
 # Dependencies restored by NuGetForUnity
 /Assets/Packages/
 /Assets/Packages.meta
+
+# Python
+*/__pycache__

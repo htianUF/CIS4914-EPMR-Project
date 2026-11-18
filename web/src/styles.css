@@ -290,3 +290,38 @@ dd {
 #logout:hover {
   background: #2d639d;
 }
+/* Settings and playlist management share the dashboard's visual language. */
+.app-navbar { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 0 0 20px; margin-bottom: 28px; border-bottom: 1px solid #d1dbe8; }
+.app-navbar a { display: inline-flex; align-items: center; min-height: 44px; color: #2d639d; padding: 8px 12px; text-decoration: none; }
+.app-navbar .app-brand { font-size: 22px; font-weight: 700; padding-left: 0; }
+.app-navbar a[aria-current="page"] { text-decoration: underline; text-underline-offset: 6px; }
+#playlist-views { max-width: 800px; margin: 0 auto; }
+#playlist-views h2 { margin-top: 12px; }
+#playlist-views h3 { margin-top: 28px; }
+#playlist-views p, #playlist-views li { line-height: 1.6; overflow-wrap: anywhere; }
+.preview-notice { padding: 12px 16px; background: #f1f5fa; border-radius: 8px; color: #43556c; }
+.settings-form, .playlist-card { padding: 20px 24px; border: 1px solid #d1dbe8; border-radius: 12px; background: #f8fafc; }
+.playlist-list { display: grid; gap: 16px; }
+.playlist-card h3 { margin-top: 0 !important; }
+.playlist-card li { margin: 8px 0; }
+#playlist-views input, #playlist-views select { min-height: 44px; border: 1px solid #a7b8cb; border-radius: 8px; padding: 12px; font: inherit; width: 100%; background: white; }
+.field-help, .song-metadata { color: #526174; font-size: 14px; }
+.form-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+#playlist-views button, .confirmation button { min-height: 44px; border-radius: 8px; border-color: #3978bd; background: #3978bd; }
+#playlist-views button.secondary, .confirmation button.secondary { color: #2d639d; background: white; }
+.form-actions button { flex: 1; width: auto; }
+button:disabled { cursor: not-allowed; opacity: .55; }
+.song-bank { display: grid; gap: 8px; }
+.song-option { display: flex; align-items: center; gap: 16px; margin: 0; min-height: 72px; padding: 12px; border: 1px solid #d1dbe8; border-radius: 8px; cursor: pointer; }
+#playlist-views .song-option input { width: 24px; height: 24px; min-height: 24px; flex-shrink: 0; accent-color: #3978bd; }
+.song-option > span { min-width: 0; overflow-wrap: anywhere; }
+.song-metadata { display: block; margin-top: 4px; }
+.confirmation { max-width: min(480px, calc(100% - 32px)); padding: 24px; border: 1px solid #d1dbe8; border-radius: 12px; }
+.confirmation::backdrop { background: #172d4966; }
+a:focus-visible, select:focus-visible { outline: 2px solid #3978bd; outline-offset: 3px; }
+@media (max-width: 600px) {
+  .shell { width: calc(100% - 32px); margin: 20px auto; }
+  .settings-form, .playlist-card { padding: 16px; }
+  .form-actions { flex-direction: column; }
+  .app-navbar .app-brand { font-size: 20px; }
+}
