@@ -15,37 +15,39 @@ let registering = false;
 let currentUser = null;
 let generation = 0;
 let pendingQuery = null;
+let progressData = {accuracy: [], strength: []};
 const playlistViews = createPlaylistViews({ onNameSaved: name => { byId('profile-name').textContent = name; } });
 
-function renderLineChart(containerID, points, valueKey, formatValue = (value) => value.toFixed(2)) {
+function renderLineChart(containerID, points, valueKey, formatValue = (value) => value.toFixed(2), axisPoints = points) {
   const container = byId(containerID);
   container.replaceChildren();
-
-  if (points.length === 0) {
-    container.textContent = 'No session data available yet.';
-    return;
-  }
 
   const width = 720;
   const height = 300;
   const margin = { top: 20, right: 25, bottom: 55, left: 65 };
   const chartWidth = width - margin.left - margin.right;
   const chartHeight = height - margin.top - margin.bottom;
+  const values = axisPoints
+    .map((point) => Number(point[valueKey]))
+    .filter(Number.isFinite);
 
-  const values = points.map((point) => point[valueKey]);
-  const dataMin = Math.min(...values);
-  const dataMax = Math.max(...values);
+  if (values.length === 0) {
+    container.textContent = 'No session data available yet.';
+    return;
+  }
 
-  // Handle sessions where every value is the same.
+  const dataMin = Math.min(0, ...values);
+  const dataMax = Math.max(0, ...values);
+
+  //handle sessions where every value is the same
   let minVal = dataMin;
   let maxVal = dataMax;
-
   if (minVal === maxVal) {
     minVal -= 1;
     maxVal += 1;
   }
 
-  // Choose a clean interval for the Y-axis.
+  //choose an interval for the Y-axis
   const roughStep = (maxVal - minVal) / 4;
   const magnitude = Math.pow(10, Math.floor(Math.log10(roughStep)));
   const normalizedStep = roughStep / magnitude;
@@ -148,6 +150,53 @@ function renderLineChart(containerID, points, valueKey, formatValue = (value) =>
   container.appendChild(svg);
 }
 
+function updateProgressCharts() {
+  const accuracyLane = byId('accuracy-lane-filter').querySelector('.active').dataset.lane;
+  const strengthLane = byId('strength-lane-filter').querySelector('.active').dataset.lane;
+
+  const accuracyPoints = getSessionAverages(progressData.accuracy, accuracyLane, 'accuracy');
+  const strengthPoints = getSessionAverages(progressData.strength, strengthLane, 'avgForce');
+
+  renderLineChart(
+    'accuracy-chart',
+    accuracyPoints,
+    'accuracy',
+    (value) => `${value.toFixed(1)}%`,
+    getSessionAverages(progressData.accuracy, 'all', 'accuracy')
+  );
+
+  renderLineChart(
+    'strength-chart',
+    strengthPoints,
+    'strength',
+    (value) => value.toFixed(2),
+    getSessionAverages(progressData.strength, 'all', 'avgForce')
+  );
+}
+
+// calculate averages
+function getSessionAverages(records, selectedLane, valueKey) {
+  const filteredRecords = selectedLane === 'all'
+    ? records
+    : records.filter((record) => Number(record.lane) === Number(selectedLane));
+  const sessions = [...new Set(filteredRecords.map((record) => record.datetime))];
+
+  return sessions.map((datetime) => {
+    const measurements = filteredRecords.filter(
+      (record) => record.datetime === datetime && record[valueKey] !== null
+    );
+
+    const average = measurements.length
+      ? measurements.reduce((sum, record) => sum + Number(record[valueKey]), 0) / measurements.length
+      : null;
+
+    return {
+      datetime,
+      [valueKey === 'accuracy' ? 'accuracy' : 'strength']: average,
+    };
+  }).filter((point) => point[valueKey === 'accuracy' ? 'accuracy' : 'strength'] !== null);
+}
+
 async function loadProgress(userID, controller, requestGeneration) {
   //get only current patient sessions
   const { data: sessions, error: sessionError } = await client
@@ -160,70 +209,53 @@ async function loadProgress(userID, controller, requestGeneration) {
   if (requestGeneration !== generation) return;
   if (sessionError) throw sessionError;
   if (!sessions || sessions.length === 0) {
+    progressData = { accuracy: [], strength: [] };
     byId('session-count').textContent = '0';
-    renderLineChart('accuracy-chart', [], 'accuracy');
-    renderLineChart('strength-chart', [], 'strength');
+    updateProgressCharts();
     return;
   }
 
   const sessionIDs = sessions.map((session) => session.sessionID);
+  const sessionDates = new Map(
+    sessions.map((session) => [session.sessionID, session.datetime])
+  );
 
   //get short press accuracy
   const { data: shortPresses, error: shortPressError } = await client
     .from('ShortPress')
-    .select('sessionID,accuracy')
+    .select('sessionID,accuracy,lane')
     .eq('userID', userID)
     .in('sessionID', sessionIDs)
     .abortSignal(controller.signal);
-
   if (requestGeneration !== generation) return;
   if (shortPressError) throw shortPressError;
 
   //get long press force measurements
   const { data: longPresses, error: longPressError } = await client
     .from('LongPress')
-    .select('sessionID,avgForce')
+    .select('sessionID,avgForce,lane')
     .eq('userID', userID)
     .in('sessionID', sessionIDs)
     .abortSignal(controller.signal);
-
   if (requestGeneration !== generation) return;
   if (longPressError) throw longPressError;
 
-  //calculate averages
-  const accuracyPoints = sessions.map((session) => {
-    const measurements = shortPresses.filter(
-      (press) => press.sessionID === session.sessionID && press.accuracy !== null
-    );
+  progressData = {
+    accuracy: (shortPresses ?? []).map((press) => ({
+      datetime: sessionDates.get(press.sessionID),
+      accuracy: press.accuracy,
+      lane: press.lane,
+    })),
 
-    const average = measurements.length
-      ? measurements.reduce((sum, press) => sum + Number(press.accuracy), 0) / measurements.length
-      : null;
+    strength: (longPresses ?? []).map((press) => ({
+      datetime: sessionDates.get(press.sessionID),
+      avgForce: press.avgForce,
+      lane: press.lane,
+    })),
+  };
 
-    return {
-      datetime: session.datetime,
-      accuracy: average,
-    };
-  }).filter((point) => point.accuracy !== null);
-
-  const strengthPoints = sessions.map((session) => {
-    const measurements = longPresses.filter(
-      (press) => press.sessionID === session.sessionID && press.avgForce !== null
-    );
-
-    const average = measurements.length
-      ? measurements.reduce((sum, press) => sum + Number(press.avgForce), 0) / measurements.length
-      : null;
-
-    return {
-      datetime: session.datetime,
-      strength: average,
-    };
-  }).filter((point) => point.strength !== null);
-
-  renderLineChart('accuracy-chart', accuracyPoints, 'accuracy', (value) => `${value.toFixed(1)}%`);
-  renderLineChart('strength-chart', strengthPoints, 'strength');
   byId('session-count').textContent = sessions.length;
+  updateProgressCharts();
 }
 
 function showError(message = '') {
@@ -250,6 +282,7 @@ function displaySession(session) {
   retry.hidden = true;
   form.hidden = !!currentUser;
   panel.hidden = !currentUser;
+  byId('page-title').hidden = !!currentUser;
   byId('status').textContent = currentUser ? 'Loading your profile…' : '';
   byId('password').value = '';
   byId('confirm-password').value = '';
@@ -422,6 +455,7 @@ if (preview) {
   byId('speed-level').textContent = '2';
   byId('strength-level').textContent = '3';
   byId('session-count').textContent = '0';
+  progressData = { accuracy: [], strength: [] };
   renderLineChart('accuracy-chart', [], 'accuracy');
   renderLineChart('strength-chart', [], 'strength');
   void import('./playlist-fixtures.js').then(({ createFixtureData }) => {
@@ -431,6 +465,19 @@ if (preview) {
     playlistViews.dashboardReady();
   });
 }
+
+document.querySelectorAll('.lane-tabs').forEach((filterGroup) => {
+  filterGroup.querySelectorAll('button').forEach((button) => {
+    button.addEventListener('click', () => {
+      filterGroup.querySelectorAll('button').forEach((item) => {
+        item.classList.remove('active');
+      });
+
+      button.classList.add('active');
+      updateProgressCharts();
+    });
+  });
+});
 
 // INITIAL_SESSION restores saved sessions; SIGNED_OUT also covers other tabs.
 if (!preview) client.auth.onAuthStateChange((event, session) => {

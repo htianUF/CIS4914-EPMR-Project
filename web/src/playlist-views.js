@@ -294,6 +294,10 @@ export function createPlaylistViews({ onNameSaved }) {
   }
 
   function render() {
+    dashboard.hidden = view !== 'dashboard' || !state.dashboardReady;
+    profile.hidden = view !== 'dashboard';
+    document.getElementById('welcome-heading').hidden = view !== 'dashboard';
+    document.getElementById('logout').hidden = view !== 'dashboard';
     if (!state) return;
     const focus = document.activeElement;
     const focusedID = root.contains(focus) ? focus.id : '';
