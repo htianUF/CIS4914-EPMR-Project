@@ -10,9 +10,9 @@ using FunctionsException = Supabase.Functions.Exceptions.FunctionsException;
 public class DataManager : MonoBehaviour
 {
     private static readonly string SUPABASE_URL =
-        Environment.GetEnvironmentVariable("EPMR_SUPABASE_URL") ?? "https://euuovtonzvkqdvdsfuww.supabase.co";
+        Environment.GetEnvironmentVariable("EPMR_SUPABASE_URL") ?? "http://127.0.0.1:54321";
     private static readonly string SUPABASE_PUBLISHABLE_KEY =
-        Environment.GetEnvironmentVariable("EPMR_SUPABASE_PUBLISHABLE_KEY") ?? "sb_publishable_aIQiEhx2iwXL_uzW5yOB3Q_3tGU9TAB";
+        Environment.GetEnvironmentVariable("EPMR_SUPABASE_PUBLISHABLE_KEY") ?? "sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH";
     private static SupabaseOptions options = new SupabaseOptions
     {
         AutoRefreshToken = true,
@@ -119,13 +119,13 @@ public class DataManager : MonoBehaviour
 
         Instance = this;
         DontDestroyOnLoad(gameObject);
-        difficulty = "Easy";
+        difficulty = "Hard";
         if (difficulty == "Easy")
         {
             difficultySpeed = 3f;
         } else
         {
-            difficultySpeed = 6f;
+            difficultySpeed = 4f;
         }
         userMaxPinchStrengthLbs = 0;
     }

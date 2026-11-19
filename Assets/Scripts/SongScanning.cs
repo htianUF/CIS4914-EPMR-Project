@@ -54,7 +54,7 @@ public class SongScanning : MonoBehaviour
                 {
                     Debug.LogWarning($"Playlist loading failed: {error?.GetType().Name}: {error?.Message ?? "Operation canceled"}");
                 }
-                loadError = "Could not load your playlist. Check your connection, sign-in, and active playlist online.";
+                loadError = "Could not load your playlist. Check that you have set an active playlist in your dashboard.";
                 try { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
                 catch (IOException) { Debug.LogWarning("Could not remove incomplete song downloads."); }
                 catch (System.UnauthorizedAccessException) { Debug.LogWarning("Permission denied removing incomplete song downloads."); }

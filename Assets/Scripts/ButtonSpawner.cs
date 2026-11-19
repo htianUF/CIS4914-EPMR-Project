@@ -51,7 +51,8 @@ public class ButtonSpawner : MonoBehaviour
                 $"BPM markers={metadata.bpmMarkers.Length}, " +
                 $"time signature markers={metadata.timeSignatureMarkers.Length}", this);
             string difficulty = DataManager.difficulty;
-            string[] noteLines = ReadSection(chartLines, $"{difficulty}Single");
+            // MediumSingle is the baseline because it is the easiest difficulty that uses all 4 lanes
+            string[] noteLines = ReadSection(chartLines, "MediumSingle");
             notes = BuildNoteQueueFromLines(noteLines, metadata, difficulty);
         }
         catch (Exception exception)

@@ -66,7 +66,7 @@ def main():
         return 1
     
     from supabase import create_client
-    url = input('Supabase project URL: ').strip() or 'http://127.0.0.1:54321'
+    url = input('Supabase project URL (default is http://127.0.0.1:54321): ').strip() or 'http://127.0.0.1:54321'
     key = input('Supabase secret or service_role key (input is visible): ').strip()
     bucket = 'songs'
     client = create_client(url, key)
