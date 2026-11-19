@@ -117,7 +117,7 @@ public class GameplayAnalyticsTests
     }
     [Test] public void LongPressWindowIncludesBothEndpoints()
     {
-        foreach (double time in new[] { -0.8, 1.0 })
+        foreach (double time in new[] { 0.0, 1.0 })
         {
             var game = Create(Note(1, 0, 1));
             game.Sample(0, time, 1);
@@ -126,26 +126,39 @@ public class GameplayAnalyticsTests
             Assert.That(game.LongPresses[0].start_time, Is.EqualTo(time));
         }
     }
-    [Test] public void PressBeforeLongWindowDoesNotBecomeHitWhileHeld()
+    [Test] public void PressBeforeLongStartDoesNotBecomeHitWhileHeld()
     {
         var game = Create(Note(1, 1, 2));
-        game.Sample(0, 0.19, 1); // Before the window opens at start minus 0.8 seconds.
+        game.Sample(0, 0.99, 1); // Pressing early must not trigger the note when held past its start.
         game.Sample(0, 1.1, 1);
         game.Advance(3);
         Assert.That(game.LongPresses, Is.Empty);
     }
-    [Test] public void PressBeforeLongStartWithinWindowIsAcceptedOnce()
+    [TestCase(0.2)]
+    [TestCase(0.75)]
+    [TestCase(0.99)]
+    public void EarlyLongPressIsRejectedAndCanBeRetriedAtStart(double earlyTime)
     {
         var game = Create(Note(1, 1, 2));
         var results = new List<string>();
         game.Judged += (note, result) => results.Add(result);
-        game.Sample(0, 0.99, 1);
+        game.Sample(0, earlyTime, 1);
+        Assert.That(results, Is.Empty);
+        game.Sample(0, (earlyTime + 1) / 2, 0);
+        game.Sample(0, 1, 1);
         CollectionAssert.AreEqual(new[] { "Perfect" }, results);
         game.Sample(0, 1.1, 1);
         game.Advance(3);
         Assert.That(game.LongPresses.Count, Is.EqualTo(1));
-        Assert.That(game.LongPresses[0].start_time, Is.EqualTo(0.99));
+        Assert.That(game.LongPresses[0].start_time, Is.EqualTo(1));
         Assert.That(results.Count, Is.EqualTo(1));
+    }
+    [Test] public void PressAfterLongTailIsRejected()
+    {
+        var game = Create(Note(1, 1, 2));
+        game.Sample(0, 2.01, 1);
+        game.Advance(3);
+        Assert.That(game.LongPresses, Is.Empty);
     }
     [Test] public void TailClipsTraceAndDoesNotRequireRelease()
     {
