@@ -19,6 +19,7 @@ public class SongScanning : MonoBehaviour
     // [System.Serializable]
     public class SongInfo
     {
+        public int songId;
         public FileInfo fileInfo;
         public FileInfo playbackFileInfo;
         public string artist, name, displayArtist, displayName;

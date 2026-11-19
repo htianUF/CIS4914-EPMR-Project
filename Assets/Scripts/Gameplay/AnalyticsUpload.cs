@@ -10,37 +10,35 @@ namespace Epmr.Gameplay
     public class SessionAnalytics
     {
         public string datetime { get; set; }
+        public string client_session_id { get; set; }
+        public int total_notes_pressed { get; set; }
+        public int offnote_hits { get; set; }
         public int speed_level { get; set; }
         public int strength_level { get; set; }
-        public int total_notes { get; set; }
-        public double completion_percentage { get; set; }
+        public int total_notes_spawned { get; set; }
+        public double? completion_percentage { get; set; }
     }
 
     [Serializable]
     public class ShortPressAnalytics
     {
+        public int song_id { get; set; }
         public int lane { get; set; }
         public double start_time { get; set; }
         public double accuracy { get; set; }
     }
 
     [Serializable]
-    public class ForcePointAnalytics
-    {
-        public double timestamp { get; set; }
-        public double value { get; set; }
-    }
-
-    [Serializable]
     public class LongPressAnalytics
     {
+        public int song_id { get; set; }
         public int lane { get; set; }
         public double start_time { get; set; }
         public double duration { get; set; }
         public double max_force { get; set; }
         public double avg_force { get; set; }
         public double seconds_sustained_above_target_force { get; set; }
-        public List<ForcePointAnalytics> all_force_points { get; set; }
+
     }
 
     [Serializable]
@@ -118,7 +116,7 @@ namespace Epmr.Gameplay
                     DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
                     out DateTimeOffset startedAt))
                     throw new ArgumentException("The song run has an invalid start timestamp.");
-                if (session.speed_level < 0 || session.strength_level < 0 || session.total_notes < 0)
+                if (session.speed_level < 0 || session.strength_level < 0 || session.total_notes_spawned < 0)
                     throw new ArgumentException("Session levels and note counts must be nonnegative.");
                 RequireNonnegative(session.completion_percentage, "Completion percentage");
                 if (session.completion_percentage > 100)
@@ -136,39 +134,30 @@ namespace Epmr.Gameplay
                     RequireNonnegative(press.max_force, "Maximum force");
                     RequireNonnegative(press.avg_force, "Average force");
                     RequireNonnegative(press.seconds_sustained_above_target_force, "Sustained time");
-                    if (press.all_force_points == null)
-                        throw new ArgumentException("A long press needs a force-point list.");
-                    foreach (ForcePoint point in press.all_force_points)
-                    {
-                        if (point == null)
-                            throw new ArgumentException("A force point is missing.");
-                        RequireNonnegative(point.timestamp, "Force-point timestamp");
-                        RequireNonnegative(point.value, "Force-point value");
-                    }
+
                 }
                 songRuns.Add(new AnalyticsSongRun {
                     session = new SessionAnalytics {
                         datetime = session.datetime,
                         speed_level = session.speed_level,
                         strength_level = session.strength_level,
-                        total_notes = session.total_notes,
-                        completion_percentage = session.completion_percentage
+                        total_notes_spawned = session.total_notes_spawned,
+                        total_notes_pressed = session.total_notes_pressed, offnote_hits = session.offnote_hits,
+                        completion_percentage = null // TODO: define playlist session completion
                     },
                     short_presses = run.ShortPresses.Select(press => new ShortPressAnalytics {
-                        lane = press.lane,
+                        song_id = press.song_id, lane = press.lane,
                         start_time = press.start_time,
                         accuracy = press.accuracy
                     }).ToList(),
                     long_presses = run.LongPresses.Select(press => new LongPressAnalytics {
-                        lane = press.lane,
+                        song_id = press.song_id, lane = press.lane,
                         start_time = press.start_time,
                         duration = press.duration,
                         max_force = press.max_force,
                         avg_force = press.avg_force,
                         seconds_sustained_above_target_force = press.seconds_sustained_above_target_force,
-                        all_force_points = press.all_force_points.Select(point => new ForcePointAnalytics {
-                            timestamp = point.timestamp, value = point.value
-                        }).ToList()
+
                     }).ToList()
                 });
             }

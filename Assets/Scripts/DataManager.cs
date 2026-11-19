@@ -36,9 +36,12 @@ public class DataManager : MonoBehaviour
     public static readonly List<Epmr.Gameplay.GameplaySession> Sessions =
         new List<Epmr.Gameplay.GameplaySession>();
 
-    public static int speedLevel = 1;
-    public static int strengthLevel = 1;
-    public static double targetForceLbs = 23.45;
+    public static int currentSongId;
+    public static string playlistSessionId;
+    public static string playlistSessionStartedAt;
+    public static int speedLevel = 0;
+    public static int strengthLevel = 5;
+    public static double targetForceLbs = 5;
     public const double PressThreshold = GameplaySession.PressThreshold;
     public const double ReleaseThreshold = GameplaySession.ReleaseThreshold;
     public static bool IsSignedIn => !string.IsNullOrEmpty(supabase.Auth.CurrentSession?.AccessToken)
@@ -70,6 +73,17 @@ public class DataManager : MonoBehaviour
         {
             var batch = new List<GameplaySession>(Sessions);
             var songRuns = AnalyticsUpload.Prepare(batch, supabase.Auth.CurrentUser.Id);
+            var first = songRuns[0];
+            foreach (var run in songRuns.GetRange(1, songRuns.Count - 1)) {
+                first.session.total_notes_spawned += run.session.total_notes_spawned;
+                first.session.total_notes_pressed += run.session.total_notes_pressed;
+                first.session.offnote_hits += run.session.offnote_hits;
+                first.short_presses.AddRange(run.short_presses);
+                first.long_presses.AddRange(run.long_presses);
+            }
+            first.session.client_session_id = playlistSessionId;
+            first.session.datetime = playlistSessionStartedAt;
+            songRuns = new List<AnalyticsSongRun> { first };
             var request = new Supabase.Functions.Client.InvokeFunctionOptions {
                 Body = new Dictionary<string, object> { { "song_runs", songRuns } },
                 Headers = new Dictionary<string, string> { { "apikey", SUPABASE_PUBLISHABLE_KEY } }
@@ -83,6 +97,12 @@ public class DataManager : MonoBehaviour
 
             // Only remove the uploaded snapshot, preserving any newer song runs.
             foreach (GameplaySession run in batch) Sessions.Remove(run);
+            var profiles = await supabase.From<UserProfile>().Get();
+            var profile = profiles.Models.Find(p => p.AuthUserId == supabase.Auth.CurrentUser.Id);
+            if (profile != null) {
+                speedLevel = profile.Speed; strengthLevel = profile.Strength; targetForceLbs = strengthLevel;
+                difficulty = speedLevel <= 3 ? "Easy" : speedLevel <= 6 ? "Medium" : "Hard";
+            }
             return null;
         }
         catch (ArgumentException exception)
@@ -119,14 +139,7 @@ public class DataManager : MonoBehaviour
 
         Instance = this;
         DontDestroyOnLoad(gameObject);
-        difficulty = "Hard";
-        if (difficulty == "Easy")
-        {
-            difficultySpeed = 3f;
-        } else
-        {
-            difficultySpeed = 4f;
-        }
+        difficultySpeed = 4f;
         userMaxPinchStrengthLbs = 0;
     }
 
@@ -151,6 +164,15 @@ public class DataManager : MonoBehaviour
             await initializationTask;
             // Supabase's password sign-in expects an email address as the username.
             var session = await supabase.Auth.SignIn(username, password);
+            if (session?.User != null) {
+                var profile = await supabase.From<UserProfile>().Get();
+                var user = profile.Models.Find(p => p.AuthUserId == session.User.Id);
+                if (user == null) return SignInResult.ServerError;
+                speedLevel = user.Speed; strengthLevel = user.Strength;
+                targetForceLbs = strengthLevel;
+                difficulty = speedLevel <= 3 ? "Easy" : speedLevel <= 6 ? "Medium" : "Hard";
+                difficultySpeed = 4f;
+            }
             return session?.User != null && !string.IsNullOrEmpty(session.AccessToken)
                 ? SignInResult.Success
                 : SignInResult.ServerError;
@@ -170,6 +192,12 @@ public class DataManager : MonoBehaviour
         }
     }
 
+    [Supabase.Postgrest.Attributes.Table("User")]
+    public class UserProfile : Supabase.Postgrest.Models.BaseModel {
+        [Supabase.Postgrest.Attributes.Column("authUserID")] public string AuthUserId { get; set; }
+        [Supabase.Postgrest.Attributes.Column("speed_level")] public int Speed { get; set; }
+        [Supabase.Postgrest.Attributes.Column("strength_level")] public int Strength { get; set; }
+    }
     [Supabase.Postgrest.Attributes.Table("Song")]
     public class SongRow : Supabase.Postgrest.Models.BaseModel
     {
@@ -207,7 +235,7 @@ public class DataManager : MonoBehaviour
             System.IO.File.WriteAllBytes(audio, await bucket.Download(song.Audio, (EventHandler<float>)null));
             string artist = song.Artist ?? string.Empty;
             found.Add(new SongScanning.SongInfo {
-                fileInfo = new System.IO.FileInfo(chart), playbackFileInfo = new System.IO.FileInfo(audio),
+                songId = id, fileInfo = new System.IO.FileInfo(chart), playbackFileInfo = new System.IO.FileInfo(audio),
                 name = song.Name, artist = artist,
                 displayArtist = artist + " - " + song.Name, displayName = song.Name + " - " + artist
             });

@@ -103,7 +103,7 @@ Timestamp ordering must be preserved if sensor reads and gameplay evaluation occ
 2. Every normal `Open -> Closed` transition emits one press edge.
 3. Every normal `Closed -> Open` transition emits one release edge.
 4. Readings inside the hysteresis band retain the previous state.
-5. Sensor loss and game termination are handled as releases for simplicity.
+5. Sensor loss and game termination cancel outstanding holds without fabricating releases.
 
 ## 8. Tests / acceptance criteria
 
@@ -116,3 +116,7 @@ Timestamp ordering must be preserved if sensor reads and gameplay evaluation occ
 - A long-note interaction can receive both timestamps without relying on repeated press events.
 - Missing samples or disconnection do not produce a false `Released` event.
 - The game will not let the player pause during a song, so ignore that edge case.
+
+## Session analytics
+
+Every valid physical press edge increments totalNotesPressed, even without a matched note. Held readings and releases do not. See [dynamic_difficulty_spec.md](dynamic_difficulty_spec.md) for playlist-session aggregation and between-session difficulty. Lane speed is 4 for all chart difficulties.

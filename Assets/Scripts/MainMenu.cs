@@ -118,6 +118,8 @@ public class MainMenu : MonoBehaviour
             return;
         }
         DataManager.Sessions.Clear();
+        DataManager.playlistSessionId = System.Guid.NewGuid().ToString();
+        DataManager.playlistSessionStartedAt = System.DateTime.UtcNow.ToString("O");
         SceneManager.LoadScene("SongFetcher");
     }
 

@@ -2,7 +2,7 @@
 
 `NoteSpawner` creates and configures the note. The note itself creates the strength
 meter when gameplay accepts its first hit, provided it has a `LongNote` component
-and its duration is **strictly greater than 2,000 ms**. A missed note creates no
+and its duration is **strictly greater than 1,000 ms**. A missed note creates no
 meter. The meter appears at `strengthMeterSpawnPoint` and remains stationary.
 
 ## Creation and force rendering

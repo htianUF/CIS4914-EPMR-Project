@@ -1,43 +1,35 @@
 # Gameplay and analytics integration
 
-Each song selection loads the Game scene and automatically starts a fresh in-memory song run after UI, audio, and input initialization. `DataManager` supplies mock session/user/playlist IDs, speed and strength levels, and a fixed target force. The mock session ID deliberately repeats; this is not a real identity or session service. There is no backend or file persistence.
 
-## Multi-song sessions
+One session spans Start through Finish Session, including repeated songs. Per-song engines retain song-relative timestamps. Upload saves one combined session. completionPercentage is null; TODO: define playlist completion.
 
-`DataManager.Sessions` is a public static readonly `List<GameplaySession>` containing finalized song runs in play order. Each entry retains its session summary, short presses, long presses, and force traces. Starting another song does not clear previous runs. Finalization ends the run, detaches gameplay callbacks, appends it once, and clears the active reference. Destruction during gameplay retains a partial run using the existing completion and hold-cancellation behavior. Failed gameplay initialization adds no run.
+## Measurements
 
-At normal completion, the results panel offers **Next Song** and **Finish Session**. Next Song loads `SongSelector`, where selecting any song (including the same song again) starts another run. `ReturnToSongSelector()` finalizes gameplay and shows this panel; the Next Song button performs scene navigation.
+ShortPress and LongPress store songID. totalNotesSpawned counts spawned notes; totalNotesHit is the sum of both press-record counts; totalNotesPressed counts physical press edges, including unmatched inputs. offnoteHits counts genuinely unmatched edges (canceled holds are not off-note inputs).
 
-Finish Session prints every retained run's summary and press records using the chunked JSON logging described below, then loads `Menu`. The collection remains available until the main menu's **Start Session** action clears it before loading `SongFetcher`. Scene transitions and duplicate `DataManager` destruction do not reset the collection. Finish Session is available after every song; playlist completion tracking and backend shipping are out of scope.
+perfect_sp is the fraction of recorded ShortPress hits with accuracy <= 0.2, or zero without short hits. Accuracy is world-distance error, lower is better. maxStrength is the average of per-lane maximum LongPress maxForce values over measured lanes only; absent measurements produce null.
 
-## Input and clocks
+Force samples are not retained. Incremental zero-order integration preserves maximum force, covered-time average, and longest sustained interval; gaps above 0.25 seconds break continuity. Disconnect and unfinished holds retain existing cancellation behavior.
 
-- Serial input remains four comma-separated numeric readings at 9600 baud; sensor index maps directly to lane index, 0–3. The reader timestamps each complete line using `Stopwatch`, independently of render frames. All readings in that line share that timestamp.
-- This protocol has no device acquisition timestamp. Host receipt time is the best available approximation of physical onset; serial transit latency is not corrected. Samples are queued (maximum 2048 frames) and processed in order on the main thread before judgments expire. Gameplay judgments execute synchronously when each queued physical press is processed, so the onset sample cannot be lost through delayed callbacks.
-- Stored timestamps are seconds from run start, including scheduled pre-roll. Chart times are translated into that same timebase using the audio DSP scheduling origin. A chart note at 5 seconds therefore has a session timestamp of pre-roll + 5 seconds.
-- `DataManager.PressThreshold` and `ReleaseThreshold` are constants, 0.6 and 0.3. Press requires strictly greater than 0.6; release accepts equality with 0.3. Each sensor FSM feeds its separate lane state. Held readings never trigger additional note hits.
-- The FSM spec describes thresholds in pounds, but the existing wire protocol contains no calibration information. This implementation preserves device values and conservatively labels analytics `sensor_reading` at the session level; it performs no ADC-to-pound conversion or calibration. Device values must be in the same scale as thresholds and target. Confirm/calibrate the hardware before interpreting recorded values as physical force.
-- Invalid, negative, nonfinite, duplicate and reordered readings cannot create release edges. Invalid readings cancel that lane's current hold and reset its sensor and lane states. A valid later reading restores availability and can start a fresh press. Malformed frames, serial faults, queue overflow and 0.5 seconds without a complete frame cancel all active lanes. No physical release is fabricated. This resolves the conflict between FSM invariant 5 and its invalid-input rules/acceptance criteria in favor of the latter and the analytics cancellation requirements.
-- If the serial device cannot open, A/S/D/F supply synthetic 1/0 readings each frame through exactly the same FSM and judgment path. Keyboard values are test readings, not measured force. Without a keyboard, its lanes become unavailable. A disconnected serial device does not automatically switch input sources mid-song.
+## Scoring
 
-## Gameplay decisions
+Let P = perfect_sp, N = totalNotesSpawned, H = totalNotesHit, O = offnoteHits, and M = max(0, N-H).
 
-`NoteJudge` is the authoritative judgment boundary; `GameplaySession` routes physical edges and consumes its decisions for analytics. Stable per-chart note IDs and physical press IDs correlate records. Each note can be accepted once and each edge can accept at most one note. For overlapping eligible notes in one lane, the nearest scheduled head wins. Different lanes remain independent.
+\[Q=P-\frac{M}{N}-\frac{O}{N},\qquad
+\Delta=\begin{cases}+1&Q\ge0.8\\-1&Q<0.8.\end{cases}\]
 
-Short notes retain the existing world-distance windows: Perfect at distance ≤0.2 and Good at distance ≤0.8, evaluated at the physical sample time using configured lane speed. The stored gameplay accuracy is an ordinal, unitless value: 1 for Perfect, 0.5 for Good; larger is better. Missed notes and unmatched presses produce no press records. A note expires once after its hit window; idle presses do not inflate miss counts.
+\[s_{next}=\min(9,\max(0,s_{current}+\Delta)).\]
 
-A long note accepts a new press anywhere in its inclusive `[start, end]` interval. A press that started before the interval does not become eligible merely by remaining held. Each accepted long-note onset counts as Perfect and each unhit long note counts as Miss in the results screen. Late eligible onsets receive the same hit result as on-time onsets. These are note outcome counts; long notes still never create short-note accuracy records. Measurement begins at physical onset and ends at the earlier of physical release and scheduled tail. Early releases are eligible partial strength measurements, not accuracy penalties. Duration and end time describe the measured interval; no completion flag or end reason is stored. Faults and song termination cancel unresolved holds; they do not qualify them. Holds whose tails were already reached finish normally.
+For N=0 both levels remain unchanged. Otherwise high scores increase speed and low scores decrease it. Specifically, no recorded short hits gives P=0 and therefore a decrease. A perfect session without penalties scores 1; P=0.9 with a 0.1 missed-note fraction scores 0.8 and increases speed.
 
-## Force records
+When maxStrength exists, next strength_level is maxStrength + 1.5 rounded to nearest whole pounds, halves upward; otherwise retain current strength. For example 6.2 + 1.5 = 7.7 rounds to 8.
 
-The onset sample is included, as is a release or tail sample if an actual reading occurs exactly there. Samples after the tail are excluded. No synthetic readings are appended to `all_force_points`; the separate `end_time` supplies the clipped end boundary. Press record IDs share one incrementing namespace within an attempt. Physical press IDs use their own namespace. The fixed `target_force` and `unit` are stored only on the parent session; every long record and force point inherits them. Calibration metadata is not stored.
+The perfect ratio rewards timing; normalized missed-note and unmatched-input penalties discourage omissions and extra presses. Binary +/-1 is a design choice for simplicity under time constraints, not a clinically validated progression rule. Sensor calibration remains required to interpret force as pounds; keyboard input is synthetic.
 
-Metrics use zero-order hold: each sample value applies until the next retained sample or end boundary. Duration is the actual interval length, max is the largest retained reading, and sustained time is the longest uninterrupted interval at or above target. An interval greater than 0.25 seconds has unknown coverage and breaks sustained time; no force is inferred across it. `avg_force` is integral / covered seconds (or 0 with zero coverage); with complete coverage this equals integral / duration. Covered time is tracked only during calculation and is not serialized. Gaps remain visible in the raw timestamps; no coverage summary fields are stored.
+## Integration
 
-## End-of-song validation
+New-user defaults 0 and 5 are a temporary fixture. TODO: replace with an intake form. Difficulty charts map 0–3 Easy, 4–6 Medium, 7–9 Hard; every lane speed is 4. Strength supplies the hold target. Changes apply between sessions.
 
-At normal audio completion, every unresolved queued note receives exactly one Miss, including notes whose windows or tails extend beyond the audio boundary. Perfect + Good + Miss therefore equals the original queue length on the final screen. An interrupted run does not mark future notes missed.
+upload-analytics accepts a one-element song_runs array with session and combined short_presses/long_presses. Session includes client_session_id, total_notes_spawned, total_notes_pressed, offnote_hits and snapshot levels. Presses include song_id. Existing snake_case transport naming remains. update_dynamic_difficulty accepts session_id and derives inputs from saved analytics. A shared transactional SQL function applies levels once, with a locked user row and session marker. A unique user/client UUID makes upload retries idempotent.
 
-On Finish Session, the Unity Console receives one JSON `Session` plus all `ShortPress` and `LongPress` records for each retained run. Each message includes a one-based run index to distinguish attempts with repeated mock IDs. Long JSON messages are split into numbered 10,000-character parts to preserve the entire trace. Filter Console messages by `Analytics`. Session completion is elapsed audio percentage, 100 at normal finish, independent of note accuracy; `total_notes` counts actual spawned notes. Destruction during a run retains the partial summary and finalized records, cancelling outstanding holds; these records are logged if Finish Session is subsequently used.
-
-Run **Edit Mode → Epmr.Gameplay.Tests** in the Unity Test Runner, plus the existing `Epmr.ChartTiming.Tests` suite. Play a song using sensors or A/S/D/F, verify that holding one key does not retrigger short notes, start a long note late, and release early. Play two different songs, then repeat a song, verifying automatic start, separate retained records, and both results buttons. Next Song must not append the completed run again. Use Finish Session to inspect all recorded metrics and chunked traces and verify the return to Menu. Start another session and verify the collection clears. Also verify that unloading active gameplay appends one partial run and failed gameplay initialization appends none.
+Historical song IDs and unavailable summaries remain null. Old force traces are dropped by migration. Deploy the migration before the updated functions and Unity client; old upload clients are incompatible.
