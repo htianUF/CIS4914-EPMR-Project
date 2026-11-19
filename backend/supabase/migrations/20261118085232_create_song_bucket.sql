@@ -6,3 +6,5 @@ create policy "Signed-in song downloads"
 on storage.objects for select
 to authenticated
 using (bucket_id = 'songs');
+
+GRANT UPDATE ON public."Song" TO service_role;

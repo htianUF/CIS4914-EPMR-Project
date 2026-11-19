@@ -52,6 +52,7 @@ public class MainMenu : MonoBehaviour
         usernameInput.interactable = !isSigningIn;
         passwordInput.interactable = !isSigningIn;
         if (!isSignInFormOpen) errText.gameObject.SetActive(false);
+        quitButton.gameObject.SetActive(!isSignInFormOpen);
     }
 
     public void OpenSignInForm()
