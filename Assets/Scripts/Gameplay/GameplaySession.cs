@@ -3,21 +3,18 @@ using System.Collections.Generic;
 
 namespace Epmr.Gameplay
 {
-    [Serializable] public class ForcePoint
-    {
-        public double timestamp, value;
-        public ForcePoint(double time, double reading) { timestamp = time; value = reading; }
-    }
     [Serializable] public class SessionRecord
     {
         public string session_id, user_id, playlist_id, datetime, created_at;
-        public int speed_level, strength_level, total_notes;
+        public int speed_level, strength_level, total_notes_spawned;
+        public int total_notes_pressed, offnote_hits;
         public double completion_percentage;
         public string unit = "lbs";
         public double target_force;
     }
     [Serializable] public class ShortPressRecord
     {
+        public int song_id;
         public int press_id, note_id, lane;
         public long physical_press_id;
         public string session_id, user_id;
@@ -25,12 +22,13 @@ namespace Epmr.Gameplay
     }
     [Serializable] public class LongPressRecord
     {
+        public int song_id;
         public int press_id, note_id, lane;
         public long physical_press_id;
         public string session_id, user_id;
         public double start_time, duration, max_force, avg_force;
         public double seconds_sustained_above_target_force;
-        public List<ForcePoint> all_force_points = new List<ForcePoint>();
+
     }
 
     public struct GameplayNote
@@ -58,7 +56,8 @@ namespace Epmr.Gameplay
             public double Last = double.NegativeInfinity;
             public long Press;
             public LongPressRecord Hold;
-            public double Tail;
+            public double Tail, PreviousTime, PreviousForce, Integral, Covered, Streak;
+            public bool HasSample;
         }
         private readonly Lane[] lanes;
         private readonly NoteJudge judge;
@@ -66,6 +65,7 @@ namespace Epmr.Gameplay
         private long pressSequence;
         private int recordSequence;
         private bool ended;
+        public int SongId;
 
         public GameplaySession(SessionRecord session, IEnumerable<GameplayNote> chart, int laneCount,
             double laneSpeed)
@@ -101,10 +101,15 @@ namespace Epmr.Gameplay
             {
                 lane.Closed = true;
                 lane.Press = ++pressSequence;
+                Session.total_notes_pressed++;
                 InputEdge?.Invoke(laneIndex, true, time, lane.Press);
                 Hit(laneIndex, lane, time);
             }
-            if (lane.Hold != null) lane.Hold.all_force_points.Add(new ForcePoint(time, reading));
+            if (lane.Hold != null) {
+                Integrate(lane, time);
+                lane.PreviousTime = time; lane.PreviousForce = reading; lane.HasSample = true;
+                lane.Hold.max_force = Math.Max(lane.Hold.max_force, reading);
+            }
             if (transition == InputTransition.Released && lane.Closed)
             {
                 lane.Closed = false;
@@ -118,13 +123,14 @@ namespace Epmr.Gameplay
         private void Hit(int laneIndex, Lane lane, double time)
         {
             NoteHit? judgment = judge.Press(laneIndex, time);
-            if (!judgment.HasValue) return;
+            if (!judgment.HasValue) { Session.offnote_hits++; return; }
             GameplayNote hit = judgment.Value.Note;
             if (hit.IsLong)
             {
                 lane.Tail = hit.End;
+                lane.HasSample = false; lane.Integral = lane.Covered = lane.Streak = 0;
                 lane.Hold = new LongPressRecord {
-                    press_id = ++recordSequence, physical_press_id = lane.Press, note_id = hit.Id, lane = laneIndex,
+                    song_id = SongId, press_id = ++recordSequence, physical_press_id = lane.Press, note_id = hit.Id, lane = laneIndex,
                     session_id = Session.session_id, user_id = Session.user_id,
                     start_time = time
                 };
@@ -134,7 +140,7 @@ namespace Epmr.Gameplay
             else
             {
                 ShortPresses.Add(new ShortPressRecord {
-                    press_id = ++recordSequence, physical_press_id = lane.Press, note_id = hit.Id, lane = laneIndex,
+                    song_id = SongId, press_id = ++recordSequence, physical_press_id = lane.Press, note_id = hit.Id, lane = laneIndex,
                     session_id = Session.session_id, user_id = Session.user_id,
                     start_time = time, accuracy = judgment.Value.Accuracy
                 });
@@ -181,7 +187,7 @@ namespace Epmr.Gameplay
                 lane.Input.Reset();
                 lane.Closed = false;
             }
-            Session.total_notes = spawnedNotes;
+            Session.total_notes_spawned = spawnedNotes;
             Session.completion_percentage = Math.Max(0, Math.Min(100, completionPercentage));
             ended = true;
         }
@@ -189,24 +195,22 @@ namespace Epmr.Gameplay
         {
             LongPressRecord hold = lane.Hold;
             if (hold == null) return;
-            lane.Hold = null;
             hold.duration = end - hold.start_time;
-            double integral = 0, streak = 0, coveredSeconds = 0;
-            for (int i = 0; i < hold.all_force_points.Count; i++)
-            {
-                ForcePoint point = hold.all_force_points[i];
-                hold.max_force = Math.Max(hold.max_force, point.value);
-                double next = i + 1 < hold.all_force_points.Count ? hold.all_force_points[i + 1].timestamp : end;
-                double dt = Math.Max(0, next - point.timestamp);
-                // Zero-order hold. Unknown gaps contribute no inferred force or sustained time.
-                if (dt > GapTolerance) { streak = 0; continue; }
-                integral += point.value * dt;
-                coveredSeconds += dt;
-                streak = point.value >= target ? streak + dt : 0;
-                hold.seconds_sustained_above_target_force = Math.Max(hold.seconds_sustained_above_target_force, streak);
-            }
-            hold.avg_force = coveredSeconds > 0 ? integral / coveredSeconds : 0;
+            Integrate(lane, end);
+            hold.avg_force = lane.Covered > 0 ? lane.Integral / lane.Covered : 0;
             LongPresses.Add(hold);
+            lane.Hold = null;
+        }
+        private void Integrate(Lane lane, double end)
+        {
+            if (!lane.HasSample) return;
+            double dt = Math.Max(0, end - lane.PreviousTime);
+            if (dt > GapTolerance) { lane.Streak = 0; return; }
+            lane.Integral += lane.PreviousForce * dt;
+            lane.Covered += dt;
+            lane.Streak = lane.PreviousForce >= target ? lane.Streak + dt : 0;
+            lane.Hold.seconds_sustained_above_target_force = Math.Max(
+                lane.Hold.seconds_sustained_above_target_force, lane.Streak);
         }
         private static bool Finite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
     }

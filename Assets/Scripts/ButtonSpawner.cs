@@ -39,6 +39,7 @@ public class ButtonSpawner : MonoBehaviour
         }
 
         isLoadingSong = true;
+        DataManager.currentSongId = songInfo.songId;
         Queue<Note.NoteData> notes = null;
         Exception chartError = null;
 

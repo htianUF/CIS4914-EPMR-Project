@@ -19,7 +19,7 @@ Keep the following conceptually distinct, regardless of how the host game implem
 2. **Physical input event:** press/release edge determined by the FSR input FSM (including hysteresis).
 3. **Gameplay judgment:** the game's authoritative determination that a particular note was hit (or missed), including its type, lane, timing, and any computed accuracy. **Analytics must not invent its own hit detection.**
 4. **Analytics record:** `ShortPress` or `LongPress` representing a note accepted by gameplay.
-5. **Session:** one gameplay attempt and its summary/configuration data.
+5. **Session:** the entire playlist playthrough from Start to Finish Session.
 
 The host game is responsible for supplying gameplay judgments, session lifecycle events, note type and identity, and mappings between sensors and lanes. Analytics consumes these contracts without assuming how they are produced.
 
@@ -86,7 +86,7 @@ Create **one** `ShortPress` record when a short note is authoritatively judged h
 | `max_force` | Highest valid force/sensor value in measurement interval. |
 | `seconds_sustained_above_target_force` | Time continuously held at or above a fixed calibrated/configured target. See metric definition below. |
 | `avg_force` | Time-weighted average over the measurement interval. |
-| `all_force_points` | Timestamped data points associated with the measurement interval, each with value/unit; preserve timestamps rather than bare force numbers. |
+| `song_id` | Database song identity for the current song. |
 | `lane` | Game lane for the recognized long note. |
 | `start_time` | Timestamp of the physical press that initiated the recognized long-note hold, **or** a later game-defined eligible hold start; policy must be explicitly chosen and documented. |
 
@@ -141,7 +141,7 @@ For a qualified hold interval `[t_start, t_end]`, with timestamped force signal 
 - **Maximum force:** `max(F_i)` of valid measurements within the interval.
 - **Average force:** time-weighted average `∫ F(t) dt / duration`. Choose/document the interpolation rule (e.g., piecewise constant or trapezoidal); do not blindly average samples if intervals differ.
 - **Seconds sustained above target force:** recommended definition is the **longest uninterrupted interval** with `F(t) >= fixed_target_force`. Do not confuse this with total cumulative time above target. If your desired metric is instead cumulative time, rename/document it accordingly; the current schema name alone does not disambiguate.
-- **All force points:** store every retained `(timestamp, value)` across the defined hold interval, with known units and deterministic inclusion of start/end-boundary samples.
+- Force points are processed incrementally and are not retained or uploaded.
 
 Sensor ADC measurements and arbitrary pressure ratings are **not calibrated Newtons**. Until calibration is established, label stored values and targets as sensor readings rather than physical force. If comparing strength across sessions, retain the units, force target, calibration configuration, and `strength_level` context. A varying threshold across sessions changes the meaning of sustained-target time.
 
@@ -163,10 +163,10 @@ Handle timestamp equality, threshold equality, interpolation at target crossing,
 2. Sensor press without a note hit produces **no** `ShortPress` or `LongPress` record.
 3. Short note judged missed produces no `ShortPress` even if the sensor is physically pressed.
 4. Repeated delivery of one short-note hit judgment does not produce multiple records.
-5. Long note accepted with valid samples produces one `LongPress` whose `start_time`, `duration`, `max_force`, time-weighted `avg_force`, `all_force_points`, and sustained-target metric match a synthetic expected trace.
+5. Long note accepted with valid samples produces one `LongPress` whose `start_time`, `duration`, `max_force`, time-weighted `avg_force`,  and sustained-target metric match a synthetic expected trace.
 6. Long-note judgment received after physical onset still includes the correct onset and initial samples (when required by the boundary policy).
 7. An unsuccessful/aborted long-note attempt is not recorded as a successful `LongPress` unless game policy explicitly marks it eligible.
-8. Simultaneous long notes on separate lanes yield independent force traces and metrics.
+8. Simultaneous long notes on separate lanes yield independent force metrics and metrics.
 9. Irregular sampling intervals yield correct time-weighted mean; a sub-target dip divides sustained-target intervals; a data gap beyond tolerance breaks continuity.
 10. Session record includes playlist, speed level, strength level, total notes, completion percentage, and date/creation fields supplied by the host.
 11. Session end or sensor disconnect mid-hold does not produce a false successful long-note record or fabricate a release.
@@ -187,3 +187,7 @@ Before coding against the project, locate the game's existing definitions or req
 - Definition of session completion percentage and total-note counting.
 
 **Out of scope:** restructuring the gameplay FSM, rewriting note hit detection, choosing an architectural pattern, and inventing scoring/calibration rules. The analytics implementation should adapt to the game rather than redesign it.
+
+## Playlist-session revision
+
+The current lifecycle, aggregate fields, nullable completion, incremental force metrics, and scoring contract are defined in [dynamic_difficulty_spec.md](dynamic_difficulty_spec.md), which supersedes conflicting per-attempt and raw-trace retention guidance above. Both press types carry song_id.

@@ -442,3 +442,9 @@ enabled = true
 verify_jwt = false
 import_map = "./functions/manage-playlists/deno.json"
 entrypoint = "./functions/manage-playlists/index.ts"
+
+[functions.update_dynamic_difficulty]
+enabled = true
+verify_jwt = false
+import_map = "./functions/update_dynamic_difficulty/deno.json"
+entrypoint = "./functions/update_dynamic_difficulty/index.ts"

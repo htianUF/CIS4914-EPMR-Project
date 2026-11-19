@@ -208,7 +208,7 @@ public class GameManager : MonoBehaviour
         menuRect.offsetMax = Vector2.zero;
         homeMenu.GetComponent<Image>().color = new Color(0.035f, 0.055f, 0.075f, 0.96f);
 
-        CreateMenuText("Title", "EPMR Game", 48, new Vector2(0, 150), new Vector2(600, 90));
+        CreateMenuText("Title", "Manos Musicales", 48, new Vector2(0, 150), new Vector2(600, 90));
         scoreText = CreateMenuText("Results", "", 26, new Vector2(0, 40), new Vector2(560, 100));
         UpdateScoreDisplay();
 
@@ -287,6 +287,7 @@ public class GameManager : MonoBehaviour
                 End = chartOrigin + (note.startTimeMs + (double)note.durationMs) / 1000.0 });
         gameplaySession = new GameplaySession(DataManager.CreateSession(startedAtUtc), chart, 4,
             DataManager.difficultySpeed);
+        gameplaySession.SongId = DataManager.currentSongId;
         gameplaySession.Judged += OnJudged;
         gameplaySession.InputEdge += OnInputEdge;
         gameplaySession.ForceSampled += OnForceSampled;

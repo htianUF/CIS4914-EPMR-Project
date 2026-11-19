@@ -94,7 +94,7 @@ BEGIN
 
     INSERT INTO public."Session" (
       "userID", "playlistID", datetime, "speedLevel", "strengthLevel",
-      "completionPercentage", "createdAt", "totalNotes"
+      "completionPercentage", "createdAt", "totalNotesSpawned"
     ) VALUES (
       dummy_user_id, dummy_playlist_id, session_started_at, 2, 3,
       100, session_started_at + interval '1 minute', 20
@@ -119,7 +119,7 @@ BEGIN
       INSERT INTO public."LongPress" (
         "sessionID", "userID", duration, "maxForce",
         "secondsSustainedAboveTargetForce", "avgForce",
-        "allForcePoints", lane, "startTime"
+        lane, "startTime"
       ) VALUES (
         dummy_session_id, dummy_user_id, hold_duration, base_force + 0.2,
         -- Sample target force: 1.0. Samples represent three equal hold segments.
@@ -129,14 +129,6 @@ BEGIN
           + CASE WHEN base_force + 0.2 >= 1.0 THEN 1 ELSE 0 END
         ) / 3,
         base_force + 0.1,
-        -- Force-point timestamps are seconds relative to session start, matching
-        -- the analytics uploader. startTime itself is an absolute timestamp.
-        jsonb_build_array(
-          jsonb_build_object('value', base_force, 'timestamp', hold_start_seconds),
-          jsonb_build_object('value', base_force + 0.1, 'timestamp', hold_start_seconds + hold_duration / 3),
-          jsonb_build_object('value', base_force + 0.2, 'timestamp', hold_start_seconds + hold_duration * 2 / 3),
-          jsonb_build_object('value', 0, 'timestamp', hold_start_seconds + hold_duration)
-        ),
         note_index % 5,
         session_started_at + hold_start_seconds * interval '1 second'
       );

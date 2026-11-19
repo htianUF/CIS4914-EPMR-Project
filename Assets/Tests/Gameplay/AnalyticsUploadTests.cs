@@ -11,14 +11,13 @@ public class AnalyticsUploadTests
         var run = new GameplaySession(new SessionRecord {
             session_id = "song-run", user_id = "signed-in-user",
             datetime = "2026-11-16T15:00:00.0000000Z",
-            speed_level = 1, strength_level = 1, total_notes = 2,
+            speed_level = 1, strength_level = 1, total_notes_spawned = 2,
             completion_percentage = 100, target_force = 20
         }, new GameplayNote[0], 4, 3);
         run.ShortPresses.Add(new ShortPressRecord { lane = 0, start_time = 1.2, accuracy = 0.1 });
         run.LongPresses.Add(new LongPressRecord {
             lane = 3, start_time = 2, duration = 1, max_force = 24, avg_force = 22,
             seconds_sustained_above_target_force = 0.5,
-            all_force_points = new List<ForcePoint> { new ForcePoint(2, 20), new ForcePoint(3, 24) }
         });
         return run;
     }
@@ -98,8 +97,8 @@ public class AnalyticsUploadTests
                 Assert.That(session.GetProperty("datetime").GetString(), Is.EqualTo("2026-11-16T15:00:00.0000000Z"));
                 Assert.That(session.GetProperty("speed_level").GetInt32(), Is.EqualTo(1));
                 Assert.That(session.GetProperty("strength_level").GetInt32(), Is.EqualTo(1));
-                Assert.That(session.GetProperty("total_notes").GetInt32(), Is.EqualTo(2));
-                Assert.That(session.GetProperty("completion_percentage").GetDouble(), Is.EqualTo(100));
+                Assert.That(session.GetProperty("total_notes_spawned").GetInt32(), Is.EqualTo(2));
+                Assert.That(session.GetProperty("completion_percentage").ValueKind, Is.EqualTo(JsonValueKind.Null));
                 JsonElement tap = songRun.GetProperty("short_presses")[0];
                 Assert.That(tap.GetProperty("lane").GetInt32(), Is.EqualTo(0));
                 Assert.That(tap.GetProperty("start_time").GetDouble(), Is.EqualTo(1.2));
@@ -111,10 +110,6 @@ public class AnalyticsUploadTests
                 Assert.That(hold.GetProperty("max_force").GetDouble(), Is.EqualTo(24));
                 Assert.That(hold.GetProperty("avg_force").GetDouble(), Is.EqualTo(22));
                 Assert.That(hold.GetProperty("seconds_sustained_above_target_force").GetDouble(), Is.EqualTo(0.5));
-                JsonElement points = hold.GetProperty("all_force_points");
-                Assert.That(points.GetArrayLength(), Is.EqualTo(2));
-                Assert.That(points[1].GetProperty("timestamp").GetDouble(), Is.EqualTo(3));
-                Assert.That(points[1].GetProperty("value").GetDouble(), Is.EqualTo(24));
             }
         }
     }
@@ -124,10 +119,8 @@ public class AnalyticsUploadTests
         var run = Create();
         var songRuns = Prepare(run);
         run.ShortPresses[0].accuracy = double.NaN;
-        run.LongPresses[0].all_force_points[0].value = double.NaN;
         run.LongPresses.Clear();
         Assert.That(songRuns[0].short_presses[0].accuracy, Is.EqualTo(0.1));
-        Assert.That(songRuns[0].long_presses[0].all_force_points[0].value, Is.EqualTo(20));
     }
 
     [Test] public void PreparesAllSongRunsWithoutChangingOffsetsOrClearingRecords()
@@ -139,7 +132,6 @@ public class AnalyticsUploadTests
         Assert.That(songRuns.Count, Is.EqualTo(2));
         Assert.That(songRuns[0].session.datetime, Is.EqualTo(first.Session.datetime));
         Assert.That(songRuns[0].short_presses[0].start_time, Is.EqualTo(1.2));
-        Assert.That(songRuns[1].long_presses[0].all_force_points[1].timestamp, Is.EqualTo(3));
         Assert.That(runs.Count, Is.EqualTo(2));
         Assert.That(first.ShortPresses.Count, Is.EqualTo(1));
     }
@@ -182,7 +174,7 @@ public class AnalyticsUploadTests
 
     [TestCase("speed_level")]
     [TestCase("strength_level")]
-    [TestCase("total_notes")]
+    [TestCase("total_notes_spawned")]
     public void RejectsNegativeSessionIntegers(string field)
     {
         var run = Create();
@@ -225,16 +217,4 @@ public class AnalyticsUploadTests
         Assert.Throws<ArgumentException>(() => Prepare(run));
     }
 
-    [Test] public void RejectsInvalidForcePoints()
-    {
-        var run = Create();
-        run.LongPresses[0].all_force_points[0].value = -1;
-        Assert.Throws<ArgumentException>(() => Prepare(run));
-        run = Create();
-        run.LongPresses[0].all_force_points[0].timestamp = double.PositiveInfinity;
-        Assert.Throws<ArgumentException>(() => Prepare(run));
-        run = Create();
-        run.LongPresses[0].all_force_points = null;
-        Assert.Throws<ArgumentException>(() => Prepare(run));
-    }
 }

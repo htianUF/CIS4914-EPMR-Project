@@ -587,7 +587,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: Game
+  m_text: Musicales
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 77fa1d685341749dda5dc1826f988225, type: 2}
   m_sharedMaterial: {fileID: 8962003046908119846, guid: 77fa1d685341749dda5dc1826f988225, type: 2}
@@ -1201,7 +1201,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: EPMR
+  m_text: Manos
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 77fa1d685341749dda5dc1826f988225, type: 2}
   m_sharedMaterial: {fileID: 8962003046908119846, guid: 77fa1d685341749dda5dc1826f988225, type: 2}

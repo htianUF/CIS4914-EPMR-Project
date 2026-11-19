@@ -113,7 +113,6 @@ public class GameplayAnalyticsTests
         Assert.That(record.duration, Is.EqualTo(0.2).Within(1e-9));
         Assert.That(record.max_force, Is.EqualTo(0.9));
         Assert.That(record.avg_force, Is.EqualTo(0.85).Within(1e-9));
-        Assert.That(record.all_force_points.Count, Is.EqualTo(3));
         Assert.That(game.ShortPresses, Is.Empty);
     }
     [Test] public void LongPressWindowIncludesBothEndpoints()
@@ -217,7 +216,6 @@ public class GameplayAnalyticsTests
         game.Sample(0, -1, 0);
         Assert.That(game.IsPressed(0), Is.True);
         game.Sample(0, 0.1, 0);
-        Assert.That(game.LongPresses[0].all_force_points.Count, Is.EqualTo(2));
     }
     [Test] public void InterruptedSessionDiscardsOutstandingHoldAndPreservesMetadata()
     {
@@ -228,7 +226,7 @@ public class GameplayAnalyticsTests
         game.Sample(0, 3, 0);
         Assert.That(game.LongPresses, Is.Empty);
         Assert.That(game.Session.completion_percentage, Is.EqualTo(25));
-        Assert.That(game.Session.total_notes, Is.EqualTo(1));
+        Assert.That(game.Session.total_notes_spawned, Is.EqualTo(1));
         Assert.That(game.Session.playlist_id, Is.EqualTo("playlist"));
         Assert.That(game.Session.speed_level, Is.EqualTo(1));
         Assert.That(game.Session.strength_level, Is.EqualTo(2));
@@ -250,7 +248,6 @@ public class GameplayAnalyticsTests
         game.Sample(0, 1, 1);
         game.Sample(0, 1.2, 0.3);
         Assert.That(game.LongPresses[0].duration, Is.EqualTo(0.2).Within(1e-9));
-        Assert.That(game.LongPresses[0].all_force_points[1].timestamp, Is.EqualTo(1.2));
     }
     [Test] public void GapToleranceEqualityRemainsCovered()
     {
@@ -328,5 +325,19 @@ public class GameplayAnalyticsTests
         Assert.That(game.Session.target_force, Is.EqualTo(0.9));
         Assert.That(game.LongPresses[0].seconds_sustained_above_target_force,
             Is.EqualTo(0.1).Within(1e-9));
+    }
+    [NUnit.Framework.Test]
+    public void PhysicalPressCountIncludesUnmatchedEdgesButNotHeldSamples()
+    {
+        var summary = new Epmr.Gameplay.SessionRecord { target_force = 1 };
+        var game = new Epmr.Gameplay.GameplaySession(summary,
+            new Epmr.Gameplay.GameplayNote[0], 4, 4);
+        game.Sample(0, 1, 2);
+        game.Sample(0, 1.1, 2);
+        game.Sample(0, 1.2, 0);
+        game.Sample(0, 1.3, 2);
+        NUnit.Framework.Assert.That(summary.total_notes_pressed, NUnit.Framework.Is.EqualTo(2));
+        NUnit.Framework.Assert.That(summary.offnote_hits, NUnit.Framework.Is.EqualTo(2));
+        NUnit.Framework.Assert.That(game.ShortPresses.Count + game.LongPresses.Count, NUnit.Framework.Is.Zero);
     }
 }
