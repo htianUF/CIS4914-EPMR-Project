@@ -30,8 +30,16 @@ namespace Epmr.Gameplay
             {
                 if (note.Lane != lane || resolved.Contains(note.Id)) continue;
                 double distance = Math.Abs(timestamp - note.Start) * speed;
-                bool eligible = note.IsLong ? timestamp >= note.Start - 0.8 && timestamp <= note.End : distance <= 0.8;
-                if (eligible && distance < bestDistance) { best = note; bestDistance = distance; }
+                bool closeEnough;
+                if (note.IsLong)
+                {
+                    closeEnough = timestamp >= (note.Start - 0.2) && timestamp <= note.End;
+                } else
+                {
+                    closeEnough = distance <= 0.8;
+                }
+                // bool eligible = note.IsLong ? timestamp >= note.Start && timestamp <= note.End : distance <= 0.8;
+                if (closeEnough && distance < bestDistance) { best = note; bestDistance = distance; }
             }
             if (!best.HasValue) return null;
             GameplayNote hit = best.Value;

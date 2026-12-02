@@ -37,6 +37,7 @@ public class DataManager : MonoBehaviour
         new List<Epmr.Gameplay.GameplaySession>();
 
     public static int currentSongId;
+    public static HashSet<int> playlistSongIds = null;
     public static string playlistSessionId;
     public static string playlistSessionStartedAt;
     public static int speedLevel = 0;
@@ -46,6 +47,7 @@ public class DataManager : MonoBehaviour
     public const double ReleaseThreshold = GameplaySession.ReleaseThreshold;
     public static bool IsSignedIn => !string.IsNullOrEmpty(supabase.Auth.CurrentSession?.AccessToken)
         && supabase.Auth.CurrentUser != null;
+    public static string tmpDownloadDir;
     public static bool IsUploadingAnalytics { get; private set; }
 
     public static SessionRecord CreateSession(DateTime startedAtUtc)
@@ -210,6 +212,7 @@ public class DataManager : MonoBehaviour
 
     public static async Task<List<SongScanning.SongInfo>> LoadUserPlaylist(string downloadDirectory)
     {
+        tmpDownloadDir = downloadDirectory;
         if (!IsSignedIn) throw new InvalidOperationException("Sign in before loading your playlist.");
         // PostgREST follows PlaylistSong_playlist_fkey, which joins both
         // playlistID and userID. RLS restricts playlists to the signed-in user.

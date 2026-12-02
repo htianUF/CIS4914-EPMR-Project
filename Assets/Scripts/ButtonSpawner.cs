@@ -8,6 +8,7 @@ using UnityEngine;
 using UnityEngine.Networking;
 using TMPro;
 using UnityEngine.SceneManagement;
+using System.Linq;
 
 public class ButtonSpawner : MonoBehaviour
 {
@@ -23,11 +24,24 @@ public class ButtonSpawner : MonoBehaviour
             return;
         }
 
+        HashSet<int> playedSongIDs = DataManager.Sessions.Select(session => session.SongId).ToHashSet();
         foreach (SongScanning.SongInfo song in SongScanning.allSongs)
         {
             Button button = Instantiate(buttonPrefab, buttonList);
             button.GetComponentInChildren<TMP_Text>().text = song.displayName;
-            button.onClick.AddListener(() => StartCoroutine(LoadSong(song)));
+            if (playedSongIDs.Contains(song.songId))
+            {
+                Image bg = button.GetComponent<Image>();
+                bg.color = new Color(
+                    bg.color.r * 0.5f,
+                    bg.color.g * 0.5f,
+                    bg.color.b * 0.5f,
+                    bg.color.a);
+                button.interactable = false;
+            } else
+            {
+                button.onClick.AddListener(() => StartCoroutine(LoadSong(song)));
+            }
         }
     }
 
@@ -53,7 +67,21 @@ public class ButtonSpawner : MonoBehaviour
                 $"time signature markers={metadata.timeSignatureMarkers.Length}", this);
             string difficulty = DataManager.difficulty;
             // MediumSingle is the baseline because it is the easiest difficulty that uses all 4 lanes
-            string[] noteLines = ReadSection(chartLines, "MediumSingle");
+            string[] noteLines = null;
+            foreach (string difficultyStr in new[] {"Medium", "Hard", "Expert"}) {
+                try
+                {
+                    noteLines = ReadSection(chartLines, $"{difficultyStr}Single");
+                    if (noteLines != null) 
+                    {
+                        break;
+                    }
+                }
+                catch (FormatException exception)
+                {
+                    Debug.LogWarning(exception.Message, this);
+                }
+            }
             notes = BuildNoteQueueFromLines(noteLines, metadata, difficulty);
         }
         catch (Exception exception)
