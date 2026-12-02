@@ -8,6 +8,7 @@ using UnityEngine;
 using UnityEngine.Networking;
 using TMPro;
 using UnityEngine.SceneManagement;
+using System.Linq;
 
 public class ButtonSpawner : MonoBehaviour
 {
@@ -23,11 +24,23 @@ public class ButtonSpawner : MonoBehaviour
             return;
         }
 
+        HashSet<int> playedSongIDs = DataManager.Sessions.Select(session => session.SongId).ToHashSet();
         foreach (SongScanning.SongInfo song in SongScanning.allSongs)
         {
             Button button = Instantiate(buttonPrefab, buttonList);
             button.GetComponentInChildren<TMP_Text>().text = song.displayName;
-            button.onClick.AddListener(() => StartCoroutine(LoadSong(song)));
+            if (playedSongIDs.Contains(song.songId))
+            {
+                Image bg = button.GetComponent<Image>();
+                bg.color = new Color(
+                    bg.color.r * 0.5f,
+                    bg.color.g * 0.5f,
+                    bg.color.b * 0.5f,
+                    bg.color.a);
+            } else
+            {
+                button.onClick.AddListener(() => StartCoroutine(LoadSong(song)));
+            }
         }
     }
 

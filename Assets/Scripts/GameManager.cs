@@ -10,6 +10,7 @@ using System.Globalization;
 using System.Collections.Concurrent;
 using Epmr.Gameplay;
 using System.Threading;
+using System.Linq;
 
 
 
@@ -330,6 +331,18 @@ public class GameManager : MonoBehaviour
         gameplaySession.ForceSampled -= OnForceSampled;
         DataManager.Sessions.Add(gameplaySession);
         gameplaySession = null;
+
+        HashSet<int> playedSongIDs = DataManager.Sessions.Select(session => session.SongId).ToHashSet();
+        if (DataManager.playlistSongIds.SetEquals(playedSongIDs))
+        {
+            nextButton.gameObject.SetActive(false);
+            finishButton.GetComponent<RectTransform>().anchoredPosition = new Vector2(0, -130);
+        } else
+        {
+            nextButton.gameObject.SetActive(true);
+            finishButton.GetComponent<Image>().color = Color.red;
+            finishButton.GetComponent<RectTransform>().anchoredPosition = new Vector2(125, -130);
+        }
     }
 
     private async void FinishSession()

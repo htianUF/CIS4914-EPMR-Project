@@ -37,6 +37,7 @@ public class DataManager : MonoBehaviour
         new List<Epmr.Gameplay.GameplaySession>();
 
     public static int currentSongId;
+    public static HashSet<int> playlistSongIds = null;
     public static string playlistSessionId;
     public static string playlistSessionStartedAt;
     public static int speedLevel = 0;

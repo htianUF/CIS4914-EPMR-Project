@@ -7,6 +7,7 @@ using System.IO;
 using UnityEngine.SceneManagement;
 using System.Threading;
 using System.Text;
+using System.Linq;
 
 public class SongScanning : MonoBehaviour
 {
@@ -66,6 +67,10 @@ public class SongScanning : MonoBehaviour
             else songs = load.Result;
         }
         allSongs = songs;
+        if  (DataManager.playlistSongIds == null)
+        {
+            DataManager.playlistSongIds = allSongs.Select(song => song.songId).ToHashSet();
+        }
         while (asyncLoad.progress < 0.9f)
         {
 			UnityEngine.Debug.Log("Still loading scene: " + asyncLoad.progress);
