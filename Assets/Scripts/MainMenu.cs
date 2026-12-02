@@ -126,14 +126,32 @@ public class MainMenu : MonoBehaviour
 
     public void QuitGame()
     {
-        if (DataManager.tmpDownloadDir != null)
+        try
         {
-            Directory.Delete(DataManager.tmpDownloadDir, true);
+            if (DataManager.tmpDownloadDir != null)
+            {
+                Directory.Delete(DataManager.tmpDownloadDir, true);
+            }
         }
+        catch (DirectoryNotFoundException)
+        {
+            // The temporary directory has already been removed.
+        }
+        catch (IOException exception)
+        {
+            Debug.LogWarning($"Could not delete temporary downloads: {exception.Message}", this);
+        }
+        catch (System.UnauthorizedAccessException exception)
+        {
+            Debug.LogWarning($"Could not delete temporary downloads: {exception.Message}", this);
+        }
+        finally
+        {
 #if UNITY_EDITOR
-        UnityEditor.EditorApplication.isPlaying = false;
+            UnityEditor.EditorApplication.isPlaying = false;
 #else
-        Application.Quit();
+            Application.Quit();
 #endif
+        }
     }
 }

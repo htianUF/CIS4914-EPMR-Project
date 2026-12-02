@@ -49,7 +49,7 @@ export function createPlaylistData(client, authUserID, userID) {
     },
     async loadSongs(signal) {
       const { data, error, status } = await client.from('Song')
-        .select('songID,name,artist,album,year').limit(10).abortSignal(signal);
+        .select('songID,name,artist,album,year').limit(50).abortSignal(signal);
       if (error) throw readError(error, status);
       return data;
     },

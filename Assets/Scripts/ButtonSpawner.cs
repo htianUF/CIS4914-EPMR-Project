@@ -37,6 +37,7 @@ public class ButtonSpawner : MonoBehaviour
                     bg.color.g * 0.5f,
                     bg.color.b * 0.5f,
                     bg.color.a);
+                button.interactable = false;
             } else
             {
                 button.onClick.AddListener(() => StartCoroutine(LoadSong(song)));
@@ -66,7 +67,21 @@ public class ButtonSpawner : MonoBehaviour
                 $"time signature markers={metadata.timeSignatureMarkers.Length}", this);
             string difficulty = DataManager.difficulty;
             // MediumSingle is the baseline because it is the easiest difficulty that uses all 4 lanes
-            string[] noteLines = ReadSection(chartLines, "MediumSingle");
+            string[] noteLines = null;
+            foreach (string difficultyStr in new[] {"Medium", "Hard", "Expert"}) {
+                try
+                {
+                    noteLines = ReadSection(chartLines, $"{difficultyStr}Single");
+                    if (noteLines != null) 
+                    {
+                        break;
+                    }
+                }
+                catch (FormatException exception)
+                {
+                    Debug.LogWarning(exception.Message, this);
+                }
+            }
             notes = BuildNoteQueueFromLines(noteLines, metadata, difficulty);
         }
         catch (Exception exception)
