@@ -33,8 +33,8 @@ public class GameManager : MonoBehaviour
     private int perfectCount;
     private int goodCount;
     private int missCount;
-    private SerialPort serialPort;
-    private readonly string PORT = "/dev/cu.usbmodem1101";
+    private const string ControllerHello = "MANOS_MUSICALES_HELLO";
+    private const string ControllerIdentity = "MANOS_MUSICALES_CONTROLLER_V1";
     private struct SensorFrame
     {
         public double Time;
@@ -42,10 +42,9 @@ public class GameManager : MonoBehaviour
     }
     private readonly ConcurrentQueue<SensorFrame> samples = new ConcurrentQueue<SensorFrame>();
     private Thread serialThread;
-    private volatile bool running, inputFault;
-    private bool useKeyboard;
+    private volatile bool running;
     private GameplaySession gameplaySession;
-    private double runClockOrigin, chartOrigin, lastSensorTime;
+    private double runClockOrigin, chartOrigin, lastSensorTime, lastKeyboardTime;
     private static double Clock => (double)System.Diagnostics.Stopwatch.GetTimestamp() /
         System.Diagnostics.Stopwatch.Frequency;
     void Start()
@@ -61,47 +60,97 @@ public class GameManager : MonoBehaviour
         songAudioSource.loop = false;
         songAudioSource.spatialBlend = 0f;
         CreateHomeMenu();
-        try
+        if (Application.platform == RuntimePlatform.OSXPlayer ||
+            Application.platform == RuntimePlatform.OSXEditor)
         {
-            serialPort = new SerialPort(PORT, 9600) { ReadTimeout = 500 };
-            serialPort.Open();
             running = true;
-            serialThread = new Thread(SerialMonitor) { IsBackground = true };
+            serialThread = new Thread(ConnectController) { IsBackground = true };
             serialThread.Start();
-        }
-        catch (Exception exception) when (exception is System.IO.IOException ||
-            exception is UnauthorizedAccessException || exception is ArgumentException ||
-            exception is InvalidOperationException || exception is NotSupportedException)
-        {
-            useKeyboard = true;
-            Debug.LogWarning($"Sensor unavailable ({exception.Message}). Using A/S/D/F keyboard input.", this);
         }
         StartGame();
     }
 
-    private void SerialMonitor()
+    private void ConnectController()
+    {
+        try
+        {
+            // Uno R3 callout ports on macOS; exclude Bluetooth devices.
+            foreach (string portName in Directory.GetFiles("/dev", "cu.usbmodem*"))
+            {
+                if (!running) break;
+                try
+                {
+                    using (var port = new SerialPort(portName, 9600)
+                    {
+                        ReadTimeout = 500, WriteTimeout = 500, NewLine = "\n"
+                    })
+                    {
+                        port.Open();
+                        if (!IdentifyController(port)) continue;
+                        SerialMonitor(port);
+                        return;
+                    }
+                }
+                catch (Exception exception) when (exception is IOException ||
+                    exception is UnauthorizedAccessException || exception is TimeoutException)
+                {
+                    Debug.LogWarning($"Controller unavailable on {portName}: {exception.Message}");
+                }
+            }
+        }
+        catch (IOException exception)
+        {
+            Debug.LogWarning($"Controller discovery unavailable: {exception.Message}");
+        }
+        finally
+        {
+            running = false;
+        }
+    }
+
+    private bool IdentifyController(SerialPort port)
+    {
+        // Opening an Uno can reset it. Retry the handshake while it boots.
+        double deadline = Clock + 4;
+        double nextHello = 0;
+        while (running && Clock < deadline)
+        {
+            if (Clock >= nextHello)
+            {
+                port.WriteLine(ControllerHello);
+                nextHello = Clock + 0.5;
+            }
+            try
+            {
+                if (port.ReadLine().Trim() == ControllerIdentity) return true;
+            }
+            catch (TimeoutException) { }
+        }
+        return false;
+    }
+
+    private void SerialMonitor(SerialPort port)
     {
         while (running)
         {
+            string line;
             try
             {
-                string line = serialPort.ReadLine();
-                double timestamp = Clock; // Host receipt time; firmware supplies no timestamp.
-                string[] parts = line.Split(',');
-                double[] values = new double[4];
-                if (parts.Length != 4) { inputFault = true; continue; }
-                for (int i = 0; i < 4; i++)
-                    if (!double.TryParse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out values[i]))
-                        values[i] = double.NaN;
-                if (samples.Count >= 2048) { inputFault = true; continue; }
-                samples.Enqueue(new SensorFrame { Time = timestamp, Values = values });
+                line = port.ReadLine();
             }
-            catch (TimeoutException) { inputFault = true; }
-            catch (Exception exception) when (exception is System.IO.IOException || exception is InvalidOperationException)
-            {
-                inputFault = true;
-                running = false;
-            }
+            catch (TimeoutException) { continue; }
+
+            double timestamp = Clock; // Host receipt time; firmware supplies no timestamp.
+            string[] parts = line.Split(',');
+            if (parts.Length != 4) continue; // Also ignores repeated handshake replies.
+
+            double[] values = new double[4];
+            for (int i = 0; i < values.Length; i++)
+                if (!double.TryParse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out values[i]))
+                    values[i] = double.NaN;
+            // Keep recent data if the main thread stalls or the results screen is open.
+            if (samples.Count >= 2048) samples.TryDequeue(out _);
+            samples.Enqueue(new SensorFrame { Time = timestamp, Values = values });
         }
     }
 
@@ -110,14 +159,18 @@ public class GameManager : MonoBehaviour
         if (!isPlaying) return;
         double now = Clock - runClockOrigin;
         double songEnd = chartOrigin + songPlayback.length;
-        if (inputFault)
+        // Keep source selection on the main thread so input cannot change mid-frame.
+        while (samples.TryDequeue(out SensorFrame frame))
         {
-            inputFault = false;
-            while (samples.TryDequeue(out _)) { }
-            for (int i = 0; i < 4; i++) MarkInputUnavailable(i, Math.Min(now, songEnd));
+            double time = frame.Time - runClockOrigin;
+            if (time < 0 || time <= lastKeyboardTime) continue;
+            if (frame.Values.All(value => double.IsNaN(value) || double.IsInfinity(value))) continue;
+            lastSensorTime = time;
+            for (int i = 0; i < 4; i++) SampleInput(i, Math.Min(time, songEnd), frame.Values[i]);
         }
-        if (useKeyboard)
+        if (now - lastSensorTime > 0.5)
         {
+            lastKeyboardTime = Math.Min(now, songEnd);
             var keyboard = Keyboard.current;
             if (keyboard != null)
             {
@@ -126,17 +179,6 @@ public class GameManager : MonoBehaviour
                 for (int i = 0; i < 4; i++) SampleInput(i, Math.Min(now, songEnd), keys[i] ? 1 : 0);
             }
             else for (int i = 0; i < 4; i++) MarkInputUnavailable(i, Math.Min(now, songEnd));
-        }
-        else
-        {
-            while (samples.TryDequeue(out SensorFrame frame))
-            {
-                double time = frame.Time - runClockOrigin;
-                lastSensorTime = time;
-                for (int i = 0; i < 4; i++) SampleInput(i, time, frame.Values[i]);
-            }
-            if (now - lastSensorTime > 0.5)
-                for (int i = 0; i < 4; i++) MarkInputUnavailable(i, Math.Min(now, songEnd));
         }
         // Drain timestamped samples before expiring notes or completing the song.
         gameplaySession.Advance(Math.Min(now, songEnd));
@@ -276,10 +318,10 @@ public class GameManager : MonoBehaviour
         }
 
         while (samples.TryDequeue(out _)) { }
-        inputFault = false;
         DateTime startedAtUtc = DateTime.UtcNow;
         runClockOrigin = Clock;
-        lastSensorTime = 0;
+        lastSensorTime = double.NegativeInfinity;
+        lastKeyboardTime = double.NegativeInfinity;
         chartOrigin = scheduledChartZeroDspTime - AudioSettings.dspTime;
         var chart = new List<GameplayNote>();
         int noteId = 0;
@@ -374,6 +416,6 @@ public class GameManager : MonoBehaviour
         if (isPlaying) FinishAnalytics(false);
         running = false;
         serialThread?.Join(1000);
-        serialPort?.Dispose();
+        // The worker owns and disposes the port, including during discovery.
     }
 }
