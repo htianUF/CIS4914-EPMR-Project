@@ -11,6 +11,7 @@ using System.Collections.Concurrent;
 using Epmr.Gameplay;
 using System.Threading;
 using System.Linq;
+using System.IO;
 
 
 
@@ -357,6 +358,7 @@ public class GameManager : MonoBehaviour
 
         if (error == null)
         {
+            Directory.Delete(DataManager.tmpDownloadDir, true);
             SceneManager.LoadScene("Menu");
         }
         else
