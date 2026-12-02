@@ -2,6 +2,7 @@ using TMPro;
 using UnityEngine.UI;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using System.IO;
 
 public class MainMenu : MonoBehaviour
 {
@@ -125,6 +126,10 @@ public class MainMenu : MonoBehaviour
 
     public void QuitGame()
     {
+        if (DataManager.tmpDownloadDir != null)
+        {
+            Directory.Delete(DataManager.tmpDownloadDir, true);
+        }
 #if UNITY_EDITOR
         UnityEditor.EditorApplication.isPlaying = false;
 #else
