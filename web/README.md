@@ -12,14 +12,6 @@ Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in `.env.local` to
 override `src/config.js`. These are public browser settings; server secrets belong
 in Supabase, never in `VITE_` variables.
 
-## Backend setup
-
-For local use, start Supabase, then serve the Edge Function from `backend/`:
-
-```sh
-supabase functions serve manage-playlists
-```
-
 ## Dashboard and settings
 
 Normal sign-in loads live data. **EPMR Therapy** opens Dashboard; **Settings** opens

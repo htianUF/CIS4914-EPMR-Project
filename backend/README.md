@@ -1,10 +1,14 @@
-# Song importer
-
 ## Supabase setup
 
-1. In Table Editor, verify that `public."Song"` has the supplied schema, including an identity `songID` primary key, text asset columns, and nullable `song_ini`. The importer does not create or alter tables. Preserve the exact capitalization.
-2. In Storage, create a bucket named `songs`. Leave **Public bucket disabled**. Set its file size limit above the largest local `song.ogg`. If restricting MIME types, allow `audio/ogg` and `text/plain`.
-3. In SQL Editor, run the following once to permit downloads by signed-in accounts:
+If deploying to a Supabase production instance, use the following commands:
+```bash
+supabase login
+supabase link --project-ref YOUR_PROJECT_ID
+supabase db push --remote
+supabase functions deploy
+```
+
+In Storage, create a bucket named `songs`. Leave **Public bucket disabled**. Set its file size limit above the largest local `song.ogg`. If restricting MIME types, allow `audio/ogg` and `text/plain`. Then, in SQL Editor, run the following once to permit downloads by signed-in accounts:
 
 ```sql
 create policy "Signed-in song downloads"
@@ -15,9 +19,15 @@ using (bucket_id = 'songs');
 
 Use your chosen bucket name in this policy if different. Review existing Storage policies: permissive policies combine, so existing broad policies may grant more access. Do not grant ordinary clients INSERT, UPDATE or DELETE for this bucket. Authentication does not impose per-account download rate or bandwidth limits.
 
-4. In the project Connect/API settings, copy the project URL and a secret API key (or legacy `service_role` key). These privileged credentials allow the importer to write rows and files without client upload policies. Keep them local; never commit them or embed them in Unity or browser code.
+## Converting songs from .opus to .ogg format
 
-## Run
+https://www.enchor.us/ provides songs in a .opus format, which Unity does not support for playback. We need to preprocess songs to convert them into a .ogg format before we insert them into our database. The command to do that is:
+```
+ffmpeg -i song.opus -c:a vorbis -strict experimental -q:a 5 song.ogg
+```
+Some songs may use a guitar.opus file. In this case, alter the command.
+
+## Import songs to Supabase
 
 From the repository root:
 
@@ -35,8 +45,4 @@ Repeated runs update rows matched by chart path and overwrite their files. Renam
 
 All local inputs are validated before remote writes. Individual remote failures are reported and the script exits nonzero. Storage uploads and database writes are not transactional; failures can leave files uploaded or partially refreshed. Rerun to repair incomplete imports.
 
-## Retrieve and verify
-
-A signed-in Supabase client can call `client.storage.from_('songs').download(row['song_ogg'])` (and likewise for `notes_chart`). Use the user's authenticated session, never the importer's privileged key. The bucket remains private; public URLs do not grant access. See [Supabase downloads](https://supabase.com/docs/reference/python/storage-from-download).
-
-After import, verify three rows, NULL `song_ini`, and lengths 366316, 179643 and 164106 for Baile Inolvidable, Mimi's Delivery Service and Faint respectively. Rerun and verify the row count stays unchanged. Confirm downloads succeed with a signed-in client and fail with an anonymous client. These live checks require your Supabase project; local tests do not connect to it.
+Songs that are missing the required song.ogg or notes.chart file will fail as this is a requirement.
